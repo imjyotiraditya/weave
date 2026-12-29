@@ -113,7 +113,8 @@ with two cores for the program:
 | CPU per update, a scrolling list of 1,000 rows | **526 µs** | 836 µs |
 | CPU per update, the whole screen | 1025 µs | **1005 µs** |
 | Peak memory, the list | **15 MB** | 26 MB |
-| Program size | **4.6 MB** | 16.6 MB |
+| Program size | **4.7 MB** | 16.6 MB |
+| Crates | **89** | 315 |
 
 Windows 11, drawn by the processor:
 
