@@ -7,10 +7,14 @@ description = "A small declarative GUI toolkit for desktops and embedded Linux"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
+harfrust = "0.15"
 image = { version = "0.25", default-features = false, features = ["png"] }
 log = "0.4"
 resvg = { version = "0.50", optional = true, default-features = false }
+skrifa = { version = "0.49", default-features = false, features = ["std"] }
 slotmap = "1"
+unicode-linebreak = "0.1.5"
+zeno = "0.3.3"
 
 [features]
 default = ["jpeg", "svg", "webp"]
@@ -18,3 +22,6 @@ default = ["jpeg", "svg", "webp"]
 jpeg = ["image/jpeg"]
 svg = ["dep:resvg"]
 webp = ["image/webp"]
+
+[dev-dependencies]
+epaint_default_fonts = "0.38"
