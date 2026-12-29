@@ -7,4 +7,14 @@ description = "A small declarative GUI toolkit for desktops and embedded Linux"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+log = "0.4"
+resvg = { version = "0.50", optional = true, default-features = false }
 slotmap = "1"
+
+[features]
+default = ["jpeg", "svg", "webp"]
+# Image formats besides PNG.
+jpeg = ["image/jpeg"]
+svg = ["dep:resvg"]
+webp = ["image/webp"]
