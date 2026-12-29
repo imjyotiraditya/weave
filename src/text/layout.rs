@@ -3,12 +3,14 @@
 use std::cell::OnceCell;
 use std::ops::Range;
 
-use harfrust::Script;
 use harfrust::unicode::script;
+use harfrust::{Direction, GlyphInfo, GlyphPosition, Script};
+use unicode_bidi::Level;
 use unicode_linebreak::linebreaks;
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::Font;
+use super::direction::Directions;
 use super::fonts::{FONTS, Fonts};
 use crate::geometry::{Point, Size};
 
@@ -28,16 +30,34 @@ pub struct TextLayout {
     pub size: Size,
     /// The top and bottom of the capital letters in the first line.
     pub capitals: Range<f32>,
+    /// Whether the first paragraph starts on the right.
+    pub right_to_left: bool,
+}
+
+impl TextLayout {
+    /// How far to move it to the right to start at its side of a wider area.
+    pub fn indent(&self, width: f32) -> f32 {
+        if self.right_to_left {
+            (width - self.size.width).max(0.0)
+        } else {
+            0.0
+        }
+    }
 }
 
 /// A glyph before its line is known.
+#[derive(Clone, Copy)]
 struct Shaped {
-    glyph: Glyph,
+    face: usize,
+    id: u32,
     /// The byte its characters start at.
     start: usize,
+    level: Level,
     /// Its sides, from the start of the paragraph.
     left: f32,
-    end: f32,
+    right: f32,
+    /// Where it is drawn, from its left side.
+    offset: Point,
 }
 
 /// Breaks `text` into lines no wider than `max_width`. Newlines always break.
@@ -48,16 +68,20 @@ pub fn layout_text(
     max_width: f32,
     max_lines: Option<usize>,
 ) -> TextLayout {
-    FONTS.with_borrow_mut(|fonts| fonts.layout(text, font, max_width, max_lines, |_| {}))
+    FONTS.with_borrow_mut(|fonts| fonts.layout(text, font, max_width, max_lines, None))
 }
 
-/// A place for the caret.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// A place for the caret, at the start of each letter and the end of the text.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Stop {
     /// The byte before which it is.
     pub at: usize,
     pub x: f32,
+    /// The other side of the letter, to the left if it is written that way.
+    pub end: f32,
     pub line: usize,
+    /// Whether the paragraph starts on the right.
+    pub right_to_left: bool,
 }
 
 /// Like [`layout_text`], and also returns every place for the caret, from the
@@ -70,11 +94,8 @@ pub fn layout_editable(
     max_lines: Option<usize>,
 ) -> (TextLayout, Vec<Stop>) {
     let mut stops = Vec::new();
-    let layout = FONTS.with_borrow_mut(|fonts| {
-        fonts.layout(text, font, max_width, max_lines, |line| {
-            line.add_stops(&mut stops)
-        })
-    });
+    let layout = FONTS
+        .with_borrow_mut(|fonts| fonts.layout(text, font, max_width, max_lines, Some(&mut stops)));
     (layout, stops)
 }
 
@@ -83,51 +104,123 @@ struct Line<'a> {
     paragraph: &'a str,
     /// Where the paragraph starts in the text.
     start: usize,
+    right_to_left: bool,
+    /// From left to right.
     glyphs: &'a [Shaped],
+    /// The left side of the line, where the glyphs count from.
+    left: f32,
     /// Where the line starts and ends in the paragraph.
     range: Range<usize>,
     index: usize,
 }
 
+/// The bytes that one or more glyphs stand for, and where they are.
+struct Cluster {
+    start: usize,
+    left: f32,
+    right: f32,
+    level: Level,
+}
+
 impl Line<'_> {
-    fn add_stops(&self, stops: &mut Vec<Stop>) {
-        let first = self.glyphs.first().map_or(0.0, |glyph| glyph.left);
-        // The bytes that one or more glyphs stand for, and the sides of those.
-        let mut clusters: Vec<(usize, f32, f32)> = Vec::new();
+    /// The clusters in the order of the text, each up to the next one.
+    fn clusters(&self) -> Vec<Cluster> {
+        let mut clusters: Vec<Cluster> = Vec::new();
         for glyph in self.glyphs {
+            let (left, right) = (glyph.left - self.left, glyph.right - self.left);
             match clusters.last_mut() {
-                Some((start, _, right)) if *start == glyph.start => *right = glyph.end,
-                _ => clusters.push((glyph.start, glyph.left, glyph.end)),
+                Some(last) if last.start == glyph.start => last.right = right,
+                last => {
+                    if let Some(last) = last {
+                        last.right = left;
+                    }
+                    let (start, level) = (glyph.start, glyph.level);
+                    clusters.push(Cluster {
+                        start,
+                        left,
+                        right,
+                        level,
+                    });
+                }
             }
         }
-        let end = clusters.last().map_or(0.0, |&(_, _, right)| right - first);
-        clusters.sort_by_key(|&(start, ..)| start);
-        let place = |at: usize| {
-            let next = clusters.partition_point(|&(start, ..)| start <= at);
-            let cluster = next.checked_sub(1).and_then(|i| clusters.get(i));
-            let Some(&(start, left, right)) = cluster else {
-                return 0.0;
-            };
-            // Letters drawn as one glyph share its width.
-            let after = clusters
-                .get(next)
-                .map_or(self.range.end, |&(start, ..)| start);
-            let share = (at - start) as f32 / (after - start).max(1) as f32;
-            left - first + (right - left) * share
+        clusters
+    }
+
+    fn add_stops(&self, stops: &mut Vec<Stop>) {
+        let mut clusters = self.clusters();
+        let end = if self.right_to_left {
+            clusters.first().map_or(0.0, |c| c.left)
+        } else {
+            clusters.last().map_or(0.0, |c| c.right)
         };
-        let mut push = |at: usize, x: f32| {
-            let (at, line) = (self.start + at, self.index);
-            stops.push(Stop { at, x, line });
+        clusters.sort_by_key(|c| c.start);
+        let mut push = |at: usize, x: f32, end: f32| {
+            stops.push(Stop {
+                at: self.start + at,
+                x,
+                end,
+                line: self.index,
+                right_to_left: self.right_to_left,
+            });
         };
         let letters = self.paragraph[self.range.clone()].grapheme_indices(true);
-        for (at, _) in letters {
+        for (at, letter) in letters {
             let at = self.range.start + at;
-            push(at, place(at));
+            let next = clusters.partition_point(|c| c.start <= at);
+            let Some(cluster) = next.checked_sub(1).and_then(|i| clusters.get(i)) else {
+                push(at, 0.0, 0.0);
+                continue;
+            };
+            // Letters drawn as one glyph share its width.
+            let after = clusters.get(next).map_or(self.range.end, |c| c.start);
+            let side = |at: usize| {
+                let bytes = (after - cluster.start).max(1) as f32;
+                let share = ((at - cluster.start) as f32 / bytes).min(1.0);
+                let width = (cluster.right - cluster.left) * share;
+                if cluster.level.is_rtl() {
+                    cluster.right - width
+                } else {
+                    cluster.left + width
+                }
+            };
+            push(at, side(at), side(at + letter.len()));
         }
         if self.range.end == self.paragraph.len() {
-            push(self.range.end, end);
+            push(self.range.end, end, end);
         }
     }
+}
+
+/// Puts the glyphs of a line in order from left to right.
+fn reorder(line: &[Shaped], order: &[usize], tracking: f32) -> Vec<Shaped> {
+    let mut pen = 0.0;
+    let mut cluster = None;
+    let place = |&i: &usize| {
+        let glyph = line[i];
+        if cluster
+            .replace(glyph.start)
+            .is_some_and(|c| c != glyph.start)
+        {
+            pen += tracking;
+        }
+        let left = pen;
+        pen += glyph.right - glyph.left;
+        let right = pen;
+        Shaped {
+            left,
+            right,
+            ..glyph
+        }
+    };
+    order.iter().map(place).collect()
+}
+
+/// A line that starts on the right, to be moved there.
+struct Indented {
+    index: usize,
+    glyphs: Range<usize>,
+    width: f32,
 }
 
 impl Fonts {
@@ -137,7 +230,7 @@ impl Fonts {
         font: &Font,
         max_width: f32,
         max_lines: Option<usize>,
-        mut each: impl FnMut(Line<'_>),
+        mut stops: Option<&mut Vec<Stop>>,
     ) -> TextLayout {
         let Some(face) = font.face else {
             if !std::mem::replace(&mut self.missing, true) {
@@ -163,10 +256,14 @@ impl Fonts {
             capitals: baseline - to_pixel(metrics.capital * font.size)..baseline,
             ..TextLayout::default()
         };
+        let mut indented = Vec::new();
         let mut lines = 0;
         let mut start = 0;
         for paragraph in text.split('\n') {
-            let shaped = self.shape(paragraph, font, face);
+            let directions = Directions::of(paragraph);
+            let right_to_left = directions.is_right_to_left();
+            layout.right_to_left |= start == 0 && right_to_left;
+            let shaped = self.shape(paragraph, &directions, font, face);
             // Most texts fit into one line and never ask for these.
             let places = OnceCell::new();
             let may_break = |at: usize| {
@@ -180,26 +277,50 @@ impl Fonts {
                 }
                 let count = fitting(paragraph, rest, max_width, may_break);
                 let (line, after) = rest.split_at(count);
-                let left = line.first().map_or(0.0, |s| s.glyph.at.x);
-                let y = baseline + lines as f32 * height;
-                layout.glyphs.extend(line.iter().map(|s| Glyph {
-                    at: Point::new(s.glyph.at.x - left, s.glyph.at.y + y),
-                    ..s.glyph
-                }));
+                let byte = |glyphs: &[Shaped], other| glyphs.first().map_or(other, |s| s.start);
+                let range = byte(line, 0)..byte(after, paragraph.len());
+                let order = directions.order(range.clone(), line.iter().map(|s| s.start));
+                let reordered = order.map(|order| reorder(line, &order, font.tracking));
+                let line = reordered.as_deref().unwrap_or(line);
+
                 // Spaces at the end of a wrapped line hang over.
                 let wrapped = !after.is_empty();
-                let is_space = |s: &&Shaped| wrapped && starts_with_space(&paragraph[s.start..]);
-                let last = line.iter().rev().find(|s| !is_space(s));
-                let width = last.map_or(0.0, |s| s.end - left);
+                let counts = |s: &&Shaped| !wrapped || !starts_with_space(&paragraph[s.start..]);
+                let (first, last) = if right_to_left {
+                    (line.iter().find(counts), line.last())
+                } else {
+                    (line.first(), line.iter().rev().find(counts))
+                };
+                let left = first.or(line.last()).map_or(0.0, |s| s.left);
+                let width = last.map_or(0.0, |s| s.right - left).max(0.0);
                 layout.size.width = layout.size.width.max(width);
-                let byte = |glyphs: &[Shaped], other| glyphs.first().map_or(other, |s| s.start);
-                each(Line {
-                    paragraph,
-                    start,
-                    glyphs: line,
-                    range: byte(line, 0)..byte(after, paragraph.len()),
-                    index: lines,
-                });
+
+                let first_glyph = layout.glyphs.len();
+                let y = baseline + lines as f32 * height;
+                layout.glyphs.extend(line.iter().map(|s| Glyph {
+                    face: s.face,
+                    id: s.id,
+                    at: s.offset + Point::new(s.left - left, y),
+                }));
+                if right_to_left {
+                    indented.push(Indented {
+                        index: lines,
+                        glyphs: first_glyph..layout.glyphs.len(),
+                        width,
+                    });
+                }
+                if let Some(stops) = &mut stops {
+                    let line = Line {
+                        paragraph,
+                        start,
+                        right_to_left,
+                        glyphs: line,
+                        left,
+                        range,
+                        index: lines,
+                    };
+                    line.add_stops(stops);
+                }
                 lines += 1;
                 rest = after;
                 if rest.is_empty() {
@@ -209,41 +330,67 @@ impl Fonts {
             start += paragraph.len() + 1;
         }
         layout.size = Size::new(layout.size.width.ceil(), lines as f32 * height);
+        for line in indented {
+            let indent = layout.size.width - line.width;
+            for glyph in &mut layout.glyphs[line.glyphs] {
+                glyph.at.x += indent;
+            }
+            let stops = stops.iter_mut().flat_map(|stops| stops.iter_mut());
+            for stop in stops.filter(|stop| stop.line == line.index) {
+                stop.x += indent;
+                stop.end += indent;
+            }
+        }
         layout
     }
 
-    /// The glyphs of a paragraph in one line.
-    fn shape(&mut self, text: &str, font: &Font, first: usize) -> Vec<Shaped> {
+    /// The glyphs of a paragraph in one line, in the order of the text.
+    fn shape(
+        &mut self,
+        text: &str,
+        directions: &Directions<'_>,
+        font: &Font,
+        first: usize,
+    ) -> Vec<Shaped> {
         let mut shaped = Vec::with_capacity(text.len());
         let mut pen = 0.0;
         let mut buffer = self.shaping.take().unwrap_or_default();
-        for (face, range) in runs(text, |c, before| self.face_for(c, first, before)) {
+        let face_for = |c, before| self.face_for(c, first, before);
+        for Run { face, level, range } in runs(text, directions, face_for) {
             buffer.clear();
             buffer.push_str(&text[range.clone()]);
+            buffer.set_direction(if level.is_rtl() {
+                Direction::RightToLeft
+            } else {
+                Direction::LeftToRight
+            });
             let face_index = face;
             let face = &mut self.faces[face];
             face.shape(&mut buffer);
             let unit = font.size / face.units_per_em;
             let glyphs = buffer.glyph_infos().iter().zip(buffer.glyph_positions());
             let mut cluster = None;
-            for (info, position) in glyphs {
+            let mut add = |(info, position): (&GlyphInfo, &GlyphPosition)| {
                 if cluster.replace(info.cluster) != Some(info.cluster) && !shaped.is_empty() {
                     pen += font.tracking;
                 }
                 let left = pen;
-                let offset = Point::new(position.x_offset as f32, -position.y_offset as f32) * unit;
-                let at = Point::new(pen, 0.0) + offset;
                 pen += position.x_advance as f32 * unit;
                 shaped.push(Shaped {
-                    glyph: Glyph {
-                        face: face_index,
-                        id: info.glyph_id,
-                        at,
-                    },
+                    face: face_index,
+                    id: info.glyph_id,
                     start: range.start + info.cluster as usize,
+                    level,
                     left,
-                    end: pen,
+                    right: pen,
+                    offset: Point::new(position.x_offset as f32, -position.y_offset as f32) * unit,
                 });
+            };
+            // They come from left to right.
+            if level.is_rtl() {
+                glyphs.rev().for_each(&mut add);
+            } else {
+                glyphs.for_each(&mut add);
             }
         }
         self.shaping = Some(buffer);
@@ -261,9 +408,20 @@ impl Fonts {
     }
 }
 
-/// Splits text where the face or the script changes.
-fn runs(text: &str, face_for: impl Fn(char, Option<usize>) -> usize) -> Vec<(usize, Range<usize>)> {
-    let mut runs: Vec<(usize, Range<usize>)> = Vec::new();
+/// Characters that are shaped together.
+struct Run {
+    face: usize,
+    level: Level,
+    range: Range<usize>,
+}
+
+/// Splits text where the face, the script or the direction changes.
+fn runs(
+    text: &str,
+    directions: &Directions<'_>,
+    face_for: impl Fn(char, Option<usize>) -> usize,
+) -> Vec<Run> {
+    let mut runs: Vec<Run> = Vec::new();
     let mut of_run = Script::COMMON;
     for (start, character) in text.char_indices() {
         let end = start + character.len_utf8();
@@ -271,18 +429,20 @@ fn runs(text: &str, face_for: impl Fn(char, Option<usize>) -> usize) -> Vec<(usi
         let last = runs.last_mut();
         // Marks and joiners belong to the character before.
         if script == Script::INHERITED
-            && let Some((_, range)) = last
+            && let Some(run) = last
         {
-            range.end = end;
+            run.range.end = end;
             continue;
         }
-        let face = face_for(character, last.as_ref().map(|run| run.0));
+        let face = face_for(character, last.as_ref().map(|run| run.face));
+        let level = directions.level(start);
         let common = [Script::COMMON, Script::INHERITED];
         let fits = script == of_run || common.contains(&script) || common.contains(&of_run);
         match last {
-            Some((face_before, range)) if *face_before == face && fits => range.end = end,
+            Some(run) if (run.face, run.level) == (face, level) && fits => run.range.end = end,
             _ => {
-                runs.push((face, start..end));
+                let range = start..end;
+                runs.push(Run { face, level, range });
                 of_run = Script::COMMON;
             }
         }
@@ -308,8 +468,8 @@ fn fitting(
     let Some(first) = glyphs.first() else {
         return 0;
     };
-    let limit = first.glyph.at.x + max_width;
-    if glyphs.last().is_some_and(|last| last.end <= limit) {
+    let limit = first.left + max_width;
+    if glyphs.last().is_some_and(|last| last.right <= limit) {
         return glyphs.len();
     }
     let mut place = None;
@@ -319,7 +479,7 @@ fn fitting(
         if is_new && may_break(glyph.start) {
             place = Some(i);
         }
-        if glyph.end > limit && !starts_with_space(&text[glyph.start..]) {
+        if glyph.right > limit && !starts_with_space(&text[glyph.start..]) {
             let whole = |&i: &usize| glyphs[i - 1].start != glyphs[i].start;
             // At least the first one, however narrow the line is.
             let anywhere = (1..=i).rev().chain(i + 1..glyphs.len()).find(whole);
@@ -392,12 +552,7 @@ mod tests {
         assert_eq!(places, [0, 1, 2, 3, 6]);
         assert!(stops.is_sorted_by(|a, b| a.x < b.x));
         assert_eq!(stops[4].x.ceil(), layout.size.width);
-        let start = Stop {
-            at: 0,
-            x: 0.0,
-            line: 0,
-        };
-        assert_eq!(line("").1, [start]);
+        assert_eq!(line("").1, [Stop::default()]);
     }
 
     #[test]
@@ -415,10 +570,39 @@ mod tests {
     }
 
     #[test]
+    fn hebrew_goes_to_the_left() {
+        let font = font();
+        // Three letters, a number and "ab".
+        let text = "אבג 12 ab";
+        let (layout, stops) = layout_editable(text, &font, f32::INFINITY, None);
+        assert!(layout.right_to_left);
+        let at = |byte: usize| *stops.iter().find(|stop| stop.at == byte).expect("a letter");
+        assert_eq!(at(0).x, layout.size.width);
+        assert!(at(0).x > at(2).x && at(2).x > at(4).x);
+        assert_eq!(at(0).end, at(2).x);
+        // Numbers and Latin letters keep their order.
+        assert!(at(7).x < at(8).x && at(8).x < at(6).x);
+        assert!(at(10).x < at(11).x && at(11).x < at(7).x);
+        assert!(layout.glyphs.is_sorted_by(|a, b| a.at.x <= b.at.x));
+        assert_eq!(layout.indent(layout.size.width + 10.0), 10.0);
+    }
+
+    #[test]
+    fn hebrew_lines_start_on_the_right() {
+        let font = font();
+        let (layout, stops) = layout_editable("אבג אב\nab", &font, 40.0, None);
+        let starts = Vec::from_iter(stops.iter().filter(|s| [0, 7, 12].contains(&s.at)));
+        let width = layout.size.width;
+        assert_eq!([starts[0].x, starts[1].x], [width; 2]);
+        assert_eq!((starts[2].x, starts[2].line), (0.0, 2));
+        assert!(width <= 40.0);
+    }
+
+    #[test]
     fn scripts_are_shaped_apart() {
         let text = "ab नमस्ते, ok";
-        let runs = runs(text, |_, _| 0);
-        let parts = Vec::from_iter(runs.iter().map(|(_, range)| &text[range.clone()]));
+        let runs = runs(text, &Directions::of(text), |_, _| 0);
+        let parts = Vec::from_iter(runs.iter().map(|run| &text[run.range.clone()]));
         assert_eq!(parts, ["ab ", "नमस्ते, ", "ok"]);
     }
 }

@@ -157,7 +157,7 @@ back buffer, as here.
 
 - One window per process.
 - No accessibility tree.
-- No right-to-left text.
+- Right-to-left text is laid out, but rows and controls are not mirrored for it.
 - Needs a window system; it does not draw to a display directly.
 
 ## Licence

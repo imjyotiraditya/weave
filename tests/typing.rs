@@ -129,6 +129,20 @@ fn the_pointer_places_the_caret_and_selects() {
     assert_eq!(text.get(), "x");
 }
 
+#[test]
+fn arrows_follow_text_that_goes_to_the_left() {
+    let text = signal("אבג".to_owned());
+    let mut window = field(text, false);
+    named(&mut window, NamedKey::Home, NONE);
+    named(&mut window, NamedKey::ArrowLeft, NONE);
+    letters(&mut window, "1", NONE);
+    assert_eq!(text.get(), "א1בג");
+    named(&mut window, NamedKey::ArrowRight, NONE);
+    named(&mut window, NamedKey::ArrowRight, SHIFT);
+    letters(&mut window, "ד", NONE);
+    assert_eq!(text.get(), "ד1בג");
+}
+
 /// A focused field of three lines.
 fn note(text: Signal<String>) -> TestWindow {
     load_font();

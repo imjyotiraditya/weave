@@ -46,6 +46,8 @@ pub struct Field {
     /// Where the caret can be in the text as shown, by its bytes.
     stops: Vec<Stop>,
     line_height: f32,
+    /// How far the text is moved right to start there.
+    indent: f32,
     /// How far a single line is moved left to keep the caret in view.
     scrolled: f32,
 }
@@ -66,11 +68,7 @@ impl Field {
     fn stop(&self, at: usize) -> Stop {
         let after = self.stops.partition_point(|stop| stop.at <= at);
         let stop = after.checked_sub(1).and_then(|i| self.stops.get(i));
-        stop.copied().unwrap_or(Stop {
-            at: 0,
-            x: 0.0,
-            line: 0,
-        })
+        stop.copied().unwrap_or_default()
     }
 
     /// The places of one line.
@@ -141,17 +139,31 @@ impl Field {
         Rect::new(stop.x - self.scrolled, y, CARET_WIDTH, self.line_height)
     }
 
-    /// The areas behind the bytes `range` of what is shown, one in each line.
-    fn areas(&self, range: Range<usize>) -> impl Iterator<Item = Rect> {
-        let (from, to) = (self.stop(range.start), self.stop(range.end));
-        (from.line..=to.line).map(move |line| {
-            let end = self.line_stops(line).last().map_or(0.0, |stop| stop.x);
-            let left = if line == from.line { from.x } else { 0.0 };
-            let right = if line == to.line { to.x } else { end };
-            let y = line as f32 * self.line_height;
-            Rect::new(left, y, right - left, self.line_height)
-        })
+    /// Whether the caret is in text that starts on the right.
+    pub fn is_right_to_left(&self) -> bool {
+        self.stop(self.shown_caret()).right_to_left
     }
+
+    /// The areas behind the letters in the bytes `range` of what is shown.
+    fn areas(&self, range: Range<usize>) -> Vec<Rect> {
+        let mut areas: Vec<Rect> = Vec::new();
+        for stop in self.stops.iter().filter(|stop| range.contains(&stop.at)) {
+            let (left, right) = (stop.x.min(stop.end), stop.x.max(stop.end));
+            let y = stop.line as f32 * self.line_height;
+            let area = Rect::new(left, y, right - left, self.line_height);
+            match areas.last_mut() {
+                Some(last) if last.y() == y && touch(last, &area) => *last = last.union(&area),
+                _ => areas.push(area),
+            }
+        }
+        areas
+    }
+}
+
+/// Whether the sides of two letters are the same, as far as numbers are exact.
+fn touch(a: &Rect, b: &Rect) -> bool {
+    let same = |a: f32, b: f32| (a - b).abs() < 0.01;
+    same(a.right(), b.x()) || same(a.x(), b.right())
 }
 
 impl Element for Field {
@@ -187,12 +199,19 @@ impl Element for Field {
         };
         self.hint = layout_text(hint, &font, wrap, limit);
         self.line_height = theme.line_height(style);
+        // Without text the caret is where the placeholder starts.
+        self.layout.right_to_left |= self.hint.right_to_left;
+        self.indent = self.layout.indent(width - CARET_WIDTH);
+        for stop in &mut self.stops {
+            stop.x += self.indent;
+            stop.end += self.indent;
+        }
 
         if self.lines > 1 {
             self.scrolled = 0.0;
         } else {
             let caret = self.stop(self.shown_caret()).x;
-            let end = self.stops.last().map_or(0.0, |stop| stop.x);
+            let end = self.stops.iter().map(|stop| stop.x).fold(0.0, f32::max);
             let in_view = self.scrolled.max(caret + CARET_WIDTH - width).min(caret);
             self.scrolled = in_view.min(end + CARET_WIDTH - width).max(0.0);
         }
@@ -209,8 +228,9 @@ impl Element for Field {
                 cx.fill_rect(area.translate(origin), 0.0, c.accent_soft);
             }
         }
-        cx.draw_text(&self.hint, bounds.origin, c.text_muted);
-        cx.draw_text(&self.layout, origin, c.text);
+        let indent = Point::new(self.hint.indent(bounds.width() - CARET_WIDTH), 0.0);
+        cx.draw_text(&self.hint, bounds.origin + indent, c.text_muted);
+        cx.draw_text(&self.layout, origin + Point::new(self.indent, 0.0), c.text);
         if !self.preedit.text.is_empty() {
             let start = self.line.caret;
             for area in self.areas(start..start + self.preedit.text.len()) {

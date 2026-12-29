@@ -283,6 +283,14 @@ impl Typist {
         self.edit(|e| e.insert(text, limit, multiline));
     }
 
+    fn is_right_to_left(self) -> bool {
+        with_tree(|t| {
+            let field = t.nodes.get(self.field)?.element.downcast_ref::<Field>()?;
+            Some(field.is_right_to_left())
+        })
+        .unwrap_or_default()
+    }
+
     /// Moves the caret in the text as it is laid out.
     fn go_line(self, motion: LineMotion, extend: bool) {
         let aim = self.aim.get_untracked();
@@ -367,9 +375,14 @@ impl Typist {
             step(Motion::Back, Motion::WordBack),
             step(Motion::Forward, Motion::WordForward),
         );
+        let (left, right) = if self.is_right_to_left() {
+            (forward, back)
+        } else {
+            (back, forward)
+        };
         match event.key {
-            Key::Named(NamedKey::ArrowLeft) => self.edit(|e| e.go(back, extend)),
-            Key::Named(NamedKey::ArrowRight) => self.edit(|e| e.go(forward, extend)),
+            Key::Named(NamedKey::ArrowLeft) => self.edit(|e| e.go(left, extend)),
+            Key::Named(NamedKey::ArrowRight) => self.edit(|e| e.go(right, extend)),
             Key::Named(NamedKey::Home) if by_word => self.edit(|e| e.go(Motion::Start, extend)),
             Key::Named(NamedKey::End) if by_word => self.edit(|e| e.go(Motion::End, extend)),
             Key::Named(NamedKey::Home) => self.go_line(LineMotion::Start, extend),

@@ -1,6 +1,7 @@
 //! Fonts, and text laid out in them.
 
 mod atlas;
+mod direction;
 pub(crate) mod editor;
 mod face;
 mod fonts;

@@ -1,7 +1,7 @@
 //! Text.
 
 use crate::color::Color;
-use crate::geometry::Size;
+use crate::geometry::{Point, Size};
 use crate::graphics::paint::PaintContext;
 use crate::text::{TextLayout, layout_text};
 use crate::theme::{TextStyle, Theme};
@@ -28,8 +28,9 @@ impl Element for TextElement {
 
     fn paint(&self, cx: &mut PaintContext<'_>) {
         let color = self.color.unwrap_or(cx.theme().colors.text);
-        let origin = cx.bounds().origin;
-        cx.draw_text(&self.layout, origin, color);
+        let bounds = cx.bounds();
+        let indent = Point::new(self.layout.indent(bounds.width()), 0.0);
+        cx.draw_text(&self.layout, bounds.origin + indent, color);
     }
 }
 
