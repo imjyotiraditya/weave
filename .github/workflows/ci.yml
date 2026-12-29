@@ -67,7 +67,7 @@ jobs:
       - run: |
           for renderer in opengl software; do
             for system in wayland x11; do
-              cargo build --release --no-default-features --features $renderer,$system --example gallery
+              cargo build --release --no-default-features --features $renderer,$system,clipboard --example gallery
               cp target/release/examples/gallery gallery-$renderer-$system
             done
           done
