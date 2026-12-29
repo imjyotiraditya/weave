@@ -1,0 +1,98 @@
+//! Views and their properties, and the views without a look of their own:
+//! layout, scrolling, text, images, free drawing, and conditional and repeated
+//! content. The themed widgets are built from these.
+
+mod prop;
+mod styled;
+
+pub use prop::{IntoProp, Prop};
+pub use styled::Styled;
+
+use crate::tree::{NodeId, with_tree};
+
+/// A node in the tree. Every widget and every component is one.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a view",
+    note = "a component is a view once all its properties without a default are given"
+)]
+pub trait View: Sized {
+    fn node(self) -> NodeId;
+}
+
+impl View for NodeId {
+    fn node(self) -> NodeId {
+        self
+    }
+}
+
+impl Styled for NodeId {
+    fn change(self, change: impl FnOnce(NodeId) + 'static) -> Self {
+        change(self);
+        self
+    }
+}
+
+/// Views that hold children.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` takes no children",
+    note = "a component takes them if it has a property `children: Children`"
+)]
+pub trait Container: Sized {
+    /// Appends `child`.
+    fn child(self, child: impl View) -> Self;
+
+    /// Appends every view in `children`.
+    fn children<V: View>(self, children: impl IntoIterator<Item = V>) -> Self {
+        children.into_iter().fold(self, Self::child)
+    }
+}
+
+/// Appends `child` to a node.
+pub(crate) fn append(parent: NodeId, child: impl View) {
+    let child = child.node();
+    with_tree(|t| t.append(parent, child));
+}
+
+/// Makes a type with the field `node` a view with the common properties.
+macro_rules! node_view {
+    ($name:ident $(<$($generic:ident $(: $bound:tt)?),+>)?) => {
+        impl$(<$($generic $(: $bound)?),+>)? $crate::views::View for $name$(<$($generic),+>)? {
+            fn node(self) -> $crate::tree::NodeId {
+                self.node
+            }
+        }
+
+        impl$(<$($generic $(: $bound)?),+>)? $crate::views::Styled for $name$(<$($generic),+>)? {
+            fn change(self, change: impl FnOnce($crate::tree::NodeId) + 'static) -> Self {
+                change(self.node);
+                self
+            }
+        }
+    };
+}
+
+/// Declares a view that is nothing but a handle to one node.
+macro_rules! node_widget {
+    ($(#[$doc:meta])* $name:ident) => {
+        $(#[$doc])*
+        pub struct $name {
+            node: $crate::tree::NodeId,
+        }
+
+        $crate::views::node_view!($name);
+    };
+}
+
+/// Lets a view with the field `node` take children.
+macro_rules! node_container {
+    ($name:ident) => {
+        impl $crate::views::Container for $name {
+            fn child(self, child: impl $crate::views::View) -> Self {
+                $crate::views::append(self.node, child);
+                self
+            }
+        }
+    };
+}
+
+pub(crate) use {node_container, node_view, node_widget};

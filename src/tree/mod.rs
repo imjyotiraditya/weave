@@ -1,3 +1,337 @@
-//! The retained node tree.
+//! The retained node tree and its invalidation state.
+//!
+//! A write to a bound property invalidates one node: either its paint, or its
+//! layout, which also marks its ancestors for re-measurement. A frame then
+//! lays out and redraws only the dirty part of the tree.
 
+mod bind;
+pub(crate) mod element;
+pub(crate) mod layout;
+mod node;
 pub(crate) mod style;
+
+use std::cell::RefCell;
+
+use slotmap::{SlotMap, new_key_type};
+
+use self::element::Element;
+use self::style::{Layout, Style};
+use crate::geometry::{Point, Rect};
+use crate::graphics::region::Region;
+use crate::reactive::on_cleanup;
+
+pub(crate) use self::bind::{bind, bind_element};
+pub(crate) use self::node::Node;
+
+new_key_type! {
+    /// Identifies a node in the tree.
+    pub struct NodeId;
+}
+
+/// What a property change invalidates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Invalidate {
+    /// Only where on screen it appears, and how strongly.
+    Placement,
+    Paint,
+    Layout,
+}
+
+#[derive(Default)]
+pub(crate) struct Tree {
+    pub nodes: SlotMap<NodeId, Node>,
+    pub root: Option<NodeId>,
+    pub needs_layout: bool,
+    /// Screen area left by nodes that are gone.
+    pub damage: Region,
+    pub animating: Vec<NodeId>,
+    pub frame_requested: bool,
+    /// Scroll containers whose offset or size changed since handlers ran.
+    pub scrolled: Vec<NodeId>,
+    /// Working memory of the layout.
+    pub flow: Vec<NodeId>,
+}
+
+thread_local! {
+    static TREE: RefCell<Tree> = RefCell::new(Tree::default());
+}
+
+/// Runs `f` with exclusive access to the tree.
+///
+/// Must not be called re-entrantly; callers release the tree before running
+/// user code such as event handlers.
+pub(crate) fn with_tree<R>(f: impl FnOnce(&mut Tree) -> R) -> R {
+    TREE.with(|t| {
+        let mut tree = t
+            .try_borrow_mut()
+            .expect("the UI tree is already borrowed: a handler ran during layout or paint");
+        f(&mut tree)
+    })
+}
+
+/// Marks every node for layout and drawing.
+pub(crate) fn invalidate_all() {
+    with_tree(|t| {
+        for node in t.nodes.values_mut() {
+            node.layout_dirty = true;
+            node.cache = None;
+            node.paint_dirty = true;
+            node.child_dirty = true;
+        }
+        t.needs_layout = true;
+        t.frame_requested = true;
+    });
+}
+
+impl Tree {
+    /// Creates a detached node owned by the current reactive scope.
+    pub fn create(element: Box<dyn Element>, style: Style) -> NodeId {
+        let id = with_tree(|t| t.nodes.insert(Node::new(element, style)));
+        on_cleanup(move || with_tree(|t| t.remove(id)));
+        id
+    }
+
+    /// Moves `child` to the end of `parent`'s children.
+    pub fn append(&mut self, parent: NodeId, child: NodeId) {
+        self.detach(child);
+        if let Some(c) = self.nodes.get_mut(child) {
+            c.parent = Some(parent);
+        }
+        if let Some(p) = self.nodes.get_mut(parent) {
+            p.children.push(child);
+        }
+        self.mark_layout(parent);
+        self.mark_paint(child);
+    }
+
+    fn detach(&mut self, id: NodeId) {
+        self.erase(id);
+        let Some(parent) = self.nodes.get_mut(id).and_then(|n| n.parent.take()) else {
+            return;
+        };
+        if let Some(p) = self.nodes.get_mut(parent) {
+            p.children.retain(|&c| c != id);
+        }
+        self.mark_layout(parent);
+    }
+
+    /// Forgets how a node and its descendants look and leaves the area they
+    /// covered to be repainted.
+    pub fn erase(&mut self, id: NodeId) {
+        // Nothing inside a node shows without the node.
+        let Some(painted) = self.nodes.get_mut(id).and_then(|n| n.painted.take()) else {
+            return;
+        };
+        self.damage.add(painted.visible);
+        let children = std::mem::take(&mut self.nodes[id].children);
+        children.iter().for_each(|&child| self.erase(child));
+        self.nodes[id].children = children;
+    }
+
+    /// Removes a node and its descendants.
+    pub fn remove(&mut self, id: NodeId) {
+        if !self.nodes.contains_key(id) {
+            return;
+        }
+        self.detach(id);
+        let mut stack = vec![id];
+        while let Some(n) = stack.pop() {
+            if let Some(node) = self.nodes.remove(n) {
+                stack.extend(node.children);
+            }
+        }
+        if self.root == Some(id) {
+            self.root = None;
+        }
+    }
+
+    /// Marks `id` for re-measurement, and every ancestor whose size may depend on it.
+    pub fn mark_layout(&mut self, id: NodeId) {
+        let mut next = Some(id);
+        while let Some(n) = next {
+            let Some(node) = self.nodes.get_mut(n) else {
+                break;
+            };
+            // A dirty ancestor already has its own ancestors marked. Contents
+            // nodes are never measured, so their flag says nothing.
+            if node.layout_dirty && n != id && node.style.layout != Layout::Contents {
+                break;
+            }
+            node.layout_dirty = true;
+            node.cache = None;
+            next = node.parent;
+        }
+        self.needs_layout = true;
+        self.frame_requested = true;
+    }
+
+    /// Marks `id` to be drawn again, and its ancestors to be searched for it.
+    pub fn mark_paint(&mut self, id: NodeId) {
+        let Some(node) = self.nodes.get_mut(id) else {
+            return;
+        };
+        node.paint_dirty = true;
+        self.mark_ancestors(id);
+    }
+
+    /// Marks `id` to be shown elsewhere or at another strength.
+    pub fn mark_placement(&mut self, id: NodeId) {
+        let Some(node) = self.nodes.get_mut(id) else {
+            return;
+        };
+        node.child_dirty = true;
+        self.mark_ancestors(id);
+    }
+
+    fn mark_ancestors(&mut self, id: NodeId) {
+        let mut next = self.nodes.get(id).and_then(|n| n.parent);
+        // All of them: a marked node out of view waits, but its own ancestors
+        // must look again whether it still is.
+        while let Some(ancestor) = next.and_then(|p| self.nodes.get_mut(p)) {
+            ancestor.child_dirty = true;
+            next = ancestor.parent;
+        }
+        self.frame_requested = true;
+    }
+
+    /// Applies a property value and records what it invalidated.
+    pub fn apply(&mut self, id: NodeId, kind: Invalidate, f: impl FnOnce(&mut Node) -> bool) {
+        let Some(node) = self.nodes.get_mut(id) else {
+            return;
+        };
+        if !f(node) {
+            return;
+        }
+        let animating = node.element.is_animating();
+        match kind {
+            Invalidate::Placement => {
+                self.mark_placement(id);
+                self.update_bounds_above(id);
+            }
+            Invalidate::Paint => self.mark_paint(id),
+            Invalidate::Layout => {
+                self.mark_paint(id);
+                self.mark_layout(id);
+            }
+        }
+        if animating && !self.animating.contains(&id) {
+            self.animating.push(id);
+        }
+    }
+
+    /// The area the node and its descendants cover, before its own translation.
+    pub fn covered_area(&self, id: NodeId) -> Rect {
+        let node = &self.nodes[id];
+        // What the node itself draws, its shadow included.
+        let own = node.rect.outset(node.style.shadow_outset());
+        if node.style.clip || node.style.scroll {
+            return own;
+        }
+        node.children.iter().fold(own, |area, &child| {
+            let child = &self.nodes[child];
+            area.union(&child.bounds.translate(child.style.translate))
+        })
+    }
+
+    fn update_bounds_above(&mut self, id: NodeId) {
+        let mut next = self.nodes.get(id).and_then(|n| n.parent);
+        while let Some(ancestor) = next {
+            let bounds = self.covered_area(ancestor);
+            let node = &mut self.nodes[ancestor];
+            if !assign(&mut node.bounds, bounds) {
+                break;
+            }
+            next = node.parent;
+        }
+    }
+
+    /// Scrolls `id` so that its content starts at `along`; returns whether that
+    /// moved it.
+    pub fn scroll_to(&mut self, id: NodeId, along: f32) -> bool {
+        let Some(node) = self.nodes.get_mut(id) else {
+            return false;
+        };
+        let scroll = if node.layout_dirty {
+            // The layout knows how far the content reaches.
+            node.scroll_point(along.max(0.0))
+        } else {
+            node.limit_scroll(along)
+        };
+        let moved = assign(&mut node.scroll, scroll);
+        // Even if it did not move: `along` may be out of range.
+        self.report_scroll(id);
+        if moved {
+            self.mark_placement(id);
+        }
+        moved
+    }
+
+    /// Has the scroll handler of `id` run before the next frame.
+    pub fn report_scroll(&mut self, id: NodeId) {
+        if self.nodes[id].on_scroll.is_some() && !self.scrolled.contains(&id) {
+            self.scrolled.push(id);
+            self.frame_requested = true;
+        }
+    }
+
+    /// Steps running animations; returns whether any is still running.
+    pub fn animate(&mut self, dt: f32) -> bool {
+        let ids = std::mem::take(&mut self.animating);
+        for id in ids {
+            let Some(node) = self.nodes.get_mut(id) else {
+                continue;
+            };
+            let running = node.element.animate(dt);
+            self.mark_paint(id);
+            if running {
+                self.animating.push(id);
+            }
+        }
+        !self.animating.is_empty()
+    }
+
+    /// The node's children with `Contents` nodes replaced by their own children:
+    /// those with a place of their own if `placed`, else those in the flow.
+    pub fn flow_children(&self, id: NodeId, placed: bool, out: &mut Vec<NodeId>) {
+        let Some(node) = self.nodes.get(id) else {
+            return;
+        };
+        for &child in &node.children {
+            match self.nodes.get(child) {
+                Some(c) if c.style.layout == Layout::Contents => {
+                    self.flow_children(child, placed, out);
+                }
+                Some(c) if c.style.offset.is_some() == placed => out.push(child),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Tells the handlers of scroll containers that moved or changed size.
+pub(crate) fn report_scrolling() {
+    for id in with_tree(|t| std::mem::take(&mut t.scrolled)) {
+        let report = with_tree(|t| {
+            let node = t.nodes.get(id)?;
+            let view = Point::new(node.size.width, node.size.height);
+            let handler = node.on_scroll.clone()?;
+            Some((
+                handler,
+                node.along_scroll(node.scroll),
+                node.along_scroll(view),
+            ))
+        });
+        if let Some((handler, offset, view)) = report {
+            handler(offset, view);
+        }
+    }
+}
+
+/// Writes `value` into `slot`; returns whether it changed.
+pub(crate) fn assign<T: PartialEq>(slot: &mut T, value: T) -> bool {
+    if *slot == value {
+        return false;
+    }
+    *slot = value;
+    true
+}

@@ -412,4 +412,5 @@ pub fn theme() -> Rc<Theme> {
 pub fn set_theme(theme: Theme) {
     THEME.with_borrow_mut(|t| *t = Rc::new(theme));
     version().update(|v| *v += 1);
+    crate::tree::invalidate_all();
 }

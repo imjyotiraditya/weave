@@ -90,5 +90,6 @@ pub fn register_font(
     };
     let face = Face::new(family, weight, data).map_err(|e| Error::new(ErrorKind::Font, e))?;
     FONTS.with_borrow_mut(|fonts| fonts.faces.push(face));
+    crate::tree::invalidate_all();
     Ok(())
 }

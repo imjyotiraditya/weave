@@ -1,0 +1,117 @@
+//! Recording the nodes that changed.
+
+use super::difference::add_difference;
+use super::part::{Painted, Part, Placement};
+use crate::geometry::Rect;
+use crate::graphics::image::Images;
+use crate::graphics::paint::{PaintContext, Recorder};
+use crate::graphics::region::Region;
+use crate::theme::Theme;
+use crate::tree::{Node, NodeId, Tree};
+
+pub struct NodePainter<'a> {
+    pub images: &'a mut Images,
+    pub recorder: &'a mut Recorder,
+    pub theme: &'a Theme,
+    pub scale: f32,
+    /// Redraw every node, changed or not.
+    pub all: bool,
+}
+
+impl NodePainter<'_> {
+    pub fn visit(&mut self, tree: &mut Tree, id: NodeId, parent: Placement) {
+        let Some(node) = tree.nodes.get_mut(id) else {
+            return;
+        };
+        let placement = parent.of(node);
+        let before = node.painted.as_ref().map(|p| p.placement);
+        let stale = self.all || node.paint_dirty || before != Some(placement);
+        if !stale && !node.child_dirty {
+            return;
+        }
+        node.child_dirty = false;
+        if !placement.shows(node.bounds, self.scale) {
+            // Whatever changes inside waits until it shows again.
+            tree.erase(id);
+            return;
+        }
+        if stale {
+            self.paint(node, &mut tree.damage, placement);
+        }
+        node.paint_dirty = false;
+        let inside = placement.inside(node, self.scale);
+        let children = std::mem::take(&mut node.children);
+        for &child in &children {
+            self.visit(tree, child, inside);
+        }
+        tree.nodes[id].children = children;
+    }
+
+    /// Brings what the node shows up to date and adds what that changes.
+    fn paint(&mut self, node: &mut Node, damage: &mut Region, placement: Placement) {
+        let own = node.rect.outset(node.style.shadow_outset());
+        let in_view = placement.shows(own, self.scale);
+        let redraw = self.all || node.paint_dirty;
+        let old = node.painted.take();
+        let new = match old {
+            _ if !in_view => {
+                damage.add(old.map_or(Rect::ZERO, |p| p.visible));
+                Painted::new(None, placement, self.scale)
+            }
+            Some(Painted {
+                parts: parts @ Some(_),
+                visible,
+                ..
+            }) if !redraw => {
+                damage.add(visible);
+                let moved = Painted::new(parts, placement, self.scale);
+                damage.add(moved.visible);
+                moved
+            }
+            old => {
+                let new = Painted::new(Some(self.record(node)), placement, self.scale);
+                match old {
+                    Some(old) => {
+                        add_difference(damage, &old, &new, self.scale);
+                        self.recorder.reuse(old.parts.unwrap_or_default());
+                    }
+                    None => damage.add(new.visible),
+                }
+                new
+            }
+        };
+        node.painted = Some(new);
+    }
+
+    fn record(&mut self, node: &Node) -> Vec<Part> {
+        let style = &node.style;
+        let mut cx = PaintContext {
+            recorder: self.recorder,
+            images: self.images,
+            theme: self.theme,
+            scale: self.scale,
+            bounds: node.rect.inset(style.padding),
+            corners: style.corners,
+            pressed: node.pressed,
+            hovered: node.hovered,
+        };
+        if style.elevation > 0.0 {
+            cx.shadow(node.rect, style.corners, style.elevation);
+        }
+        if !style.background.is_transparent() {
+            cx.fill_rect(node.rect, style.corners, style.background);
+        }
+        let highlight = cx.highlight_opacity();
+        if highlight > 0.0 && node.is_interactive() {
+            let color = style.highlight.unwrap_or(self.theme.colors.text);
+            if !color.is_transparent() {
+                cx.fill_rect(node.rect, style.corners, color.with_opacity(highlight));
+            }
+        }
+        if let Some(border) = style.border {
+            cx.stroke_rect(node.rect, style.corners, border.width, border.color);
+        }
+        node.element.paint(&mut cx);
+        self.recorder.finish()
+    }
+}
