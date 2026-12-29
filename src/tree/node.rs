@@ -6,14 +6,22 @@ use super::NodeId;
 use super::element::Element;
 use super::style::{Layout, Style};
 use crate::app::input::PointerEvent;
+use crate::app::keyboard::KeyEvent;
 use crate::geometry::{Constraints, Point, Rect, Size};
 use crate::graphics::scene::Painted;
 
 pub(crate) type ClickHandler = Rc<dyn Fn()>;
 pub(crate) type PointerHandler = Rc<dyn Fn(PointerEvent)>;
+/// Returns whether it used the key.
+pub(crate) type KeyHandler = Rc<dyn Fn(&KeyEvent) -> bool>;
+pub(crate) type FocusHandler = Rc<dyn Fn(bool)>;
 /// Receives how far the content is scrolled and how much of it fits in view,
 /// along the scrolling axis.
 pub(crate) type ScrollHandler = Rc<dyn Fn(f32, f32)>;
+
+/// Space between a node and the line around it that shows the focus.
+pub(crate) const RING_GAP: f32 = 2.0;
+pub(crate) const RING_WIDTH: f32 = 2.0;
 
 pub(crate) struct Node {
     pub parent: Option<NodeId>,
@@ -39,6 +47,14 @@ pub(crate) struct Node {
     pub on_click: Option<ClickHandler>,
     pub on_pointer: Option<PointerHandler>,
     pub on_scroll: Option<ScrollHandler>,
+    pub on_key: Option<KeyHandler>,
+    pub on_focus: Option<FocusHandler>,
+    /// Takes the focus although it cannot be clicked.
+    pub focusable: bool,
+    /// Takes the focus when it is pressed, as what is typed into does.
+    pub focus_on_press: bool,
+    /// Has the focus, and shows it.
+    pub focus_ring: bool,
     /// Must be drawn again.
     pub paint_dirty: bool,
     /// Some descendant must be drawn again.
@@ -68,14 +84,34 @@ impl Node {
             on_click: None,
             on_pointer: None,
             on_scroll: None,
+            on_key: None,
+            on_focus: None,
+            focusable: false,
+            focus_on_press: false,
+            focus_ring: false,
             paint_dirty: true,
             child_dirty: true,
             painted: None,
         }
     }
 
+    /// Whether it reacts to the pointer.
     pub fn is_interactive(&self) -> bool {
-        self.on_click.is_some() || self.on_pointer.is_some()
+        self.style.enabled && (self.on_click.is_some() || self.on_pointer.is_some())
+    }
+
+    pub fn takes_focus(&self) -> bool {
+        self.style.enabled && (self.focusable || self.focus_on_press || self.on_click.is_some())
+    }
+
+    /// How far it draws past its rectangle.
+    pub fn outset(&self) -> f32 {
+        let ring = if self.focus_ring {
+            RING_GAP + RING_WIDTH
+        } else {
+            0.0
+        };
+        self.style.shadow_outset().max(ring)
     }
 
     fn scrolls_sideways(&self) -> bool {

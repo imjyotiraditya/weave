@@ -76,6 +76,7 @@ mod views;
 mod widgets;
 
 pub use app::input::{PointerEvent, PointerPhase};
+pub use app::keyboard::KeyEvent;
 pub use app::{App, quit, save_frame};
 pub use color::{Color, Gradient};
 pub use easing::{Easing, damp, lerp, smoothstep};
@@ -109,7 +110,7 @@ pub use widgets::{
     Button, ButtonKind, Card, Chip, Divider, Icon, IconButton, Segmented, Slider, Switch,
     VerticalDivider,
 };
-pub use winit::keyboard::{Key, NamedKey};
+pub use winit::keyboard::{Key, ModifiersState as Modifiers, NamedKey};
 
 /// Makes a function a component: a view with properties of its own.
 ///

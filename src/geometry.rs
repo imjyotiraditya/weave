@@ -312,11 +312,15 @@ impl Corners {
     /// Limits each radius to half the smaller side of `size`.
     pub fn clamp(&self, size: Size) -> Self {
         let max = size.width.min(size.height) / 2.0;
+        self.map(|r| r.min(max))
+    }
+
+    pub(crate) fn map(&self, f: impl Fn(f32) -> f32) -> Self {
         Self {
-            top_start: self.top_start.min(max),
-            top_end: self.top_end.min(max),
-            bottom_end: self.bottom_end.min(max),
-            bottom_start: self.bottom_start.min(max),
+            top_start: f(self.top_start),
+            top_end: f(self.top_end),
+            bottom_end: f(self.bottom_end),
+            bottom_start: f(self.bottom_start),
         }
     }
 }

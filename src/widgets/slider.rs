@@ -1,5 +1,7 @@
 //! Sliders for picking a value from a range.
 
+use winit::keyboard::{Key, NamedKey};
+
 use super::tinted;
 use crate::app::input::PointerPhase;
 use crate::color::Color;
@@ -10,13 +12,15 @@ use crate::text::{Font, FontWeight};
 use crate::theme::Theme;
 use crate::tree::element::Element;
 use crate::tree::style::Style;
-use crate::tree::{Invalidate, Tree, assign, bind_element};
+use crate::tree::{Invalidate, Tree, assign, bind_element, with_tree};
 use crate::views::{IntoProp, Prop, Styled, node_widget};
 
 /// Width used when the parent offers unbounded space.
 const FALLBACK_WIDTH: f32 = 200.0;
 /// Height of the node, which is taller than the knob to make it easy to hit.
 const TOUCH_HEIGHT: f32 = 32.0;
+/// How far an arrow key moves the value.
+const KEY_STEP: f32 = 0.05;
 
 struct SliderElement {
     /// Position from 0.0 to 1.0.
@@ -87,7 +91,7 @@ impl Element for SliderElement {
 node_widget!(
     /// A horizontal slider bound to a signal holding a value from 0.0 to 1.0.
     /// It fills the width it is given; pressing or dragging anywhere on it
-    /// moves the value there.
+    /// moves the value there, and so do the arrow keys while it has the focus.
     Slider
 );
 
@@ -107,6 +111,7 @@ impl Slider {
             Invalidate::Paint,
             |e: &mut SliderElement, v| assign(&mut e.value, v.clamp(0.0, 1.0)),
         );
+        with_tree(|t| t.nodes[node].focusable = true);
         Self { node }
             // The knob tints itself on hover and press.
             .highlight(Color::TRANSPARENT)
@@ -115,6 +120,19 @@ impl Slider {
                 if dragging && event.size.width > 0.0 {
                     value.set((event.position.x / event.size.width).clamp(0.0, 1.0));
                 }
+            })
+            .on_key(move |event| {
+                let now = value.get_untracked();
+                let to = match event.key {
+                    _ if !event.pressed => return false,
+                    Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowDown) => now - KEY_STEP,
+                    Key::Named(NamedKey::ArrowRight | NamedKey::ArrowUp) => now + KEY_STEP,
+                    Key::Named(NamedKey::Home) => 0.0,
+                    Key::Named(NamedKey::End) => 1.0,
+                    _ => return false,
+                };
+                value.set(to.clamp(0.0, 1.0));
+                true
             })
     }
 

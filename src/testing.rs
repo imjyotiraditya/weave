@@ -21,6 +21,7 @@
 
 use crate::app::advance;
 use crate::app::input::Input;
+use crate::app::keyboard::{KeyEvent, send_key};
 use crate::geometry::{Point, Rect, Size};
 use crate::graphics::batch::Batches;
 use crate::graphics::image::Images;
@@ -28,11 +29,12 @@ use crate::graphics::mesh::ATLAS;
 use crate::graphics::raster::{Raster, Target, to_rgba};
 use crate::graphics::region::{History, Region};
 use crate::graphics::scene::Scene;
-use crate::reactive::Scope;
+use crate::reactive::{Scope, batch};
 use crate::text;
 use crate::theme::theme;
 use crate::tree::{invalidate_all, with_tree};
 use crate::views::View;
+use crate::{Key, Modifiers};
 
 /// What drawing one frame takes. All zero if nothing changed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -208,6 +210,24 @@ impl TestWindow {
         self.input.pointer_down(from);
         self.input.pointer_move(to);
         self.input.pointer_up(to);
+    }
+
+    /// Presses and releases a key; see [`KeyEvent`]. Returns whether a view used
+    /// it.
+    pub fn press(&mut self, key: Key, modifiers: Modifiers) -> bool {
+        let text = key.to_text().unwrap_or_default().to_owned();
+        let mut event = KeyEvent {
+            key,
+            text,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let used = batch(|| send_key(&event));
+        event.pressed = false;
+        event.text.clear();
+        batch(|| send_key(&event));
+        used
     }
 
     fn take_textures(&mut self) -> usize {

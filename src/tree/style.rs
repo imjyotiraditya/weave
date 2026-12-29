@@ -111,6 +111,8 @@ pub struct Style {
     pub translate: Point,
     /// Applies to the node and its children.
     pub opacity: f32,
+    /// If not, the node and its children are faded and take no input.
+    pub enabled: bool,
     /// Height above the surface below, in logical pixels; casts a shadow.
     pub elevation: f32,
     /// Colour of the translucent overlay on an interactive node while it is
@@ -154,6 +156,7 @@ impl Default for Style {
             border: None,
             translate: Point::ZERO,
             opacity: 1.0,
+            enabled: true,
             elevation: 0.0,
             highlight: None,
         }

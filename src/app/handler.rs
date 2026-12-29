@@ -8,10 +8,12 @@ use winit::event::{
     ElementState, MouseButton, MouseScrollDelta, StartCause, TouchPhase, WindowEvent,
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
+use winit::keyboard::ModifiersState;
 use winit::window::WindowId;
 
 use crate::app::frame::advance;
 use crate::app::input::{Input, WHEEL_LINE};
+use crate::app::keyboard::{KeyEvent, send_key};
 use crate::app::window::Screen;
 use crate::app::{App, CAPTURE, QUIT};
 use crate::error::Error;
@@ -43,6 +45,7 @@ pub struct Handler {
     input: Input,
     cursor: Point,
     mouse_down: bool,
+    modifiers: ModifiersState,
     /// The touch being tracked; further fingers are ignored.
     touch: Option<u64>,
     last_frame: Option<Instant>,
@@ -70,6 +73,7 @@ impl Handler {
             input: Input::default(),
             cursor: Point::ZERO,
             mouse_down: false,
+            modifiers: ModifiersState::empty(),
             touch: None,
             last_frame: None,
             next_frame: None,
@@ -282,10 +286,24 @@ impl Handler {
                 sender::apply_sent();
             }
             WindowEvent::RedrawRequested => self.frame(event_loop),
-            WindowEvent::KeyboardInput { event, .. } if !event.repeat => {
-                if let Some(f) = &self.app.on_key {
-                    batch(|| f(&event.logical_key, event.state == ElementState::Pressed));
-                }
+            WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+            WindowEvent::KeyboardInput { event, .. } => {
+                let event = KeyEvent {
+                    key: event.logical_key,
+                    text: event
+                        .text
+                        .map_or_else(String::new, |text| text.as_str().into()),
+                    pressed: event.state == ElementState::Pressed,
+                    repeat: event.repeat,
+                    modifiers: self.modifiers,
+                };
+                batch(|| {
+                    if !send_key(&event)
+                        && let Some(f) = &self.app.on_key
+                    {
+                        f(&event);
+                    }
+                });
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = screen.logical(position);

@@ -4,10 +4,26 @@ use std::rc::Rc;
 
 use super::IntoProp;
 use crate::app::input::PointerEvent;
+use crate::app::keyboard::KeyEvent;
 use crate::color::Color;
 use crate::geometry::{Corners, Insets, Point};
+use crate::reactive::{Signal, effect};
 use crate::tree::style::{Align, Border, Justify, Layout, Length};
 use crate::tree::{Invalidate, NodeId, assign, bind, with_tree};
+
+/// Runs `f` whenever the node gets the focus or loses it.
+pub(crate) fn on_focus(node: NodeId, f: impl Fn(bool) + 'static) {
+    with_tree(|t| {
+        let slot = &mut t.nodes[node].on_focus;
+        *slot = Some(match slot.take() {
+            Some(first) => Rc::new(move |now| {
+                first(now);
+                f(now);
+            }),
+            None => Rc::new(f),
+        });
+    });
+}
 
 macro_rules! style_props {
     ($(
@@ -29,7 +45,7 @@ macro_rules! style_props {
 
 /// Layout, decoration and input modifiers shared by every view.
 ///
-/// Each takes a plain value, a [`Signal`](crate::Signal) or a closure; see [`IntoProp`].
+/// Each takes a plain value, a [`Signal`] or a closure; see [`IntoProp`].
 pub trait Styled: Sized {
     /// Runs `change` on the node, for a component once it is built.
     #[doc(hidden)]
@@ -84,6 +100,8 @@ pub trait Styled: Sized {
         translate: Point => Placement, |s, v| assign(&mut s.translate, v);
         /// Fades the view and its children.
         opacity: f32 => Placement, |s, v| assign(&mut s.opacity, v.clamp(0.0, 1.0));
+        /// Whether the view and its children take input. If not they are faded.
+        enabled: bool => Placement, |s, v| assign(&mut s.enabled, v);
         /// Raises the view above its surroundings with a shadow.
         elevation: f32 => Layout, |s, v| assign(&mut s.elevation, v.max(0.0));
         /// Colour of the hover and press overlay; see [`Style::highlight`](crate::Style::highlight).
@@ -99,6 +117,28 @@ pub trait Styled: Sized {
     fn on_click(self, f: impl Fn() + 'static) -> Self {
         let f = Rc::new(f);
         self.change(|node| with_tree(|t| t.nodes[node].on_click = Some(f)))
+    }
+
+    /// Gives the view the keyboard while `focused` is true; the signal follows
+    /// when the focus moves. One view has it at a time. Tab moves it through the
+    /// views that can be clicked and those with this property.
+    fn focus(self, focused: Signal<bool>) -> Self {
+        self.change(move |node| {
+            with_tree(|t| t.nodes[node].focusable = true);
+            on_focus(node, move |now| focused.set_if_changed(now));
+            effect(move || {
+                let wanted = focused.get();
+                with_tree(|t| t.request_focus(node, wanted));
+            });
+        })
+    }
+
+    /// Runs `f` for each key that goes down or up while the view or one inside
+    /// it has the focus. `f` returns whether it used the key; if not, the view
+    /// around this one receives it.
+    fn on_key(self, f: impl Fn(&KeyEvent) -> bool + 'static) -> Self {
+        let f = Rc::new(f);
+        self.change(|node| with_tree(|t| t.nodes[node].on_key = Some(f)))
     }
 
     /// Receives every pointer event on the view, for gestures such as dragging.

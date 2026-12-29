@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use crate::geometry::{Point, Rect, Size};
 use crate::tree::style::Layout;
-use crate::tree::{Invalidate, NodeId, Tree, assign, with_tree};
+use crate::tree::{Invalidate, NodeId, Tree, assign, focus, with_tree};
 
 /// Distance a pointer may travel before a press becomes a scroll.
 const TOUCH_SLOP: f32 = 8.0;
@@ -75,6 +75,9 @@ fn hit(tree: &Tree, id: NodeId, pos: Point, offset: Point) -> Option<NodeId> {
         return None;
     }
     let rect = node.rect.translate(offset);
+    if !node.style.enabled {
+        return Some(id);
+    }
     let inside = offset - node.scroll;
     if let Some(found) = node
         .children
@@ -158,12 +161,14 @@ impl Input {
     }
 
     pub fn pointer_down(&mut self, pos: Point) {
-        let (target, scroller) = with_tree(|t| {
+        let (target, scroller, typed) = with_tree(|t| {
             let target = t.root.and_then(|r| hit(t, r, pos, Point::ZERO));
             let scroller = target.and_then(|id| nearest_scroller(t, id));
             let interactive = target.filter(|&id| t.nodes[id].is_interactive());
-            (interactive, scroller)
+            let typed = interactive.filter(|&id| t.nodes[id].focus_on_press);
+            (interactive, scroller, typed)
         });
+        focus(typed, false);
         self.captured = target;
         self.scroller = scroller;
         self.scrolling = false;

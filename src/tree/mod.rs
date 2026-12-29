@@ -6,8 +6,9 @@
 
 mod bind;
 pub(crate) mod element;
+mod focus;
 pub(crate) mod layout;
-mod node;
+pub(crate) mod node;
 pub(crate) mod style;
 
 use std::cell::RefCell;
@@ -15,12 +16,14 @@ use std::cell::RefCell;
 use slotmap::{SlotMap, new_key_type};
 
 use self::element::Element;
+use self::focus::Focus;
 use self::style::{Layout, Style};
 use crate::geometry::{Point, Rect};
 use crate::graphics::region::Region;
 use crate::reactive::on_cleanup;
 
 pub(crate) use self::bind::{bind, bind_element};
+pub(crate) use self::focus::{apply_focus_request, focus};
 pub(crate) use self::node::Node;
 
 new_key_type! {
@@ -46,6 +49,7 @@ pub(crate) struct Tree {
     pub damage: Region,
     pub animating: Vec<NodeId>,
     pub frame_requested: bool,
+    pub focus: Focus,
     /// Scroll containers whose offset or size changed since handlers ran.
     pub scrolled: Vec<NodeId>,
     /// Working memory of the layout.
@@ -143,6 +147,9 @@ impl Tree {
         if self.root == Some(id) {
             self.root = None;
         }
+        if self.focus.node.is_some_and(|n| !self.nodes.contains_key(n)) {
+            self.focus.node = None;
+        }
     }
 
     /// Marks `id` for re-measurement, and every ancestor whose size may depend on it.
@@ -223,7 +230,7 @@ impl Tree {
     pub fn covered_area(&self, id: NodeId) -> Rect {
         let node = &self.nodes[id];
         // What the node itself draws, its shadow included.
-        let own = node.rect.outset(node.style.shadow_outset());
+        let own = node.rect.outset(node.outset());
         if node.style.clip || node.style.scroll {
             return own;
         }

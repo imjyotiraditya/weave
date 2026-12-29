@@ -7,6 +7,7 @@ use crate::graphics::image::Images;
 use crate::graphics::paint::{PaintContext, Recorder};
 use crate::graphics::region::Region;
 use crate::theme::Theme;
+use crate::tree::node::{RING_GAP, RING_WIDTH};
 use crate::tree::{Node, NodeId, Tree};
 
 pub struct NodePainter<'a> {
@@ -23,7 +24,10 @@ impl NodePainter<'_> {
         let Some(node) = tree.nodes.get_mut(id) else {
             return;
         };
-        let placement = parent.of(node);
+        let mut placement = parent.of(node);
+        if !node.style.enabled {
+            placement.opacity *= self.theme.components.interaction.disabled_opacity;
+        }
         let before = node.painted.as_ref().map(|p| p.placement);
         let stale = self.all || node.paint_dirty || before != Some(placement);
         if !stale && !node.child_dirty {
@@ -49,7 +53,7 @@ impl NodePainter<'_> {
 
     /// Brings what the node shows up to date and adds what that changes.
     fn paint(&mut self, node: &mut Node, damage: &mut Region, placement: Placement) {
-        let own = node.rect.outset(node.style.shadow_outset());
+        let own = node.rect.outset(node.outset());
         let in_view = placement.shows(own, self.scale);
         let redraw = self.all || node.paint_dirty;
         let old = node.painted.take();
@@ -112,6 +116,16 @@ impl NodePainter<'_> {
             cx.stroke_rect(node.rect, style.corners, border.width, border.color);
         }
         node.element.paint(&mut cx);
+        if node.focus_ring {
+            let reach = RING_GAP + RING_WIDTH;
+            let corners = style.corners.map(|radius| radius + reach);
+            cx.stroke_rect(
+                node.rect.outset(reach),
+                corners,
+                RING_WIDTH,
+                self.theme.colors.accent,
+            );
+        }
         self.recorder.finish()
     }
 }

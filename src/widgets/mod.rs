@@ -22,35 +22,11 @@ pub use segmented::Segmented;
 pub use slider::Slider;
 pub use switch::Switch;
 
-use std::rc::Rc;
-
 use crate::color::Color;
-use crate::reactive::Signal;
-use crate::theme::{Theme, theme};
+use crate::theme::Theme;
 
 /// Large enough to make any shape fully round once clamped to its size.
 const ROUND: f32 = 1.0e4;
-
-/// The opacity of a control: full while enabled, faded while not.
-fn enabled_opacity(enabled: Signal<bool>) -> impl Fn() -> f32 + 'static {
-    move || {
-        if enabled.get() {
-            1.0
-        } else {
-            theme().components.interaction.disabled_opacity
-        }
-    }
-}
-
-/// Wraps a click handler so it only runs while `enabled` is true.
-fn gated(enabled: Signal<bool>, f: impl Fn() + 'static) -> impl Fn() + 'static {
-    let f = Rc::new(f);
-    move || {
-        if enabled.get_untracked() {
-            f()
-        }
-    }
-}
 
 /// `color` stepped toward the ink by the highlight opacity, for elements
 /// that draw their own fill.

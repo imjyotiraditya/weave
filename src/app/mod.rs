@@ -3,15 +3,16 @@
 mod frame;
 mod handler;
 pub(crate) mod input;
+pub(crate) mod keyboard;
 mod window;
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
 use winit::event_loop::EventLoop;
-use winit::keyboard::Key;
 
 use self::handler::{Handler, Wake};
+use self::keyboard::KeyEvent;
 use crate::color::Color;
 use crate::error::{Error, ErrorKind};
 use crate::geometry::{Point, Size};
@@ -40,7 +41,7 @@ pub fn quit() {
     QUIT.set(true);
 }
 
-type KeyHandler = Box<dyn Fn(&Key, bool)>;
+type KeyHandler = Box<dyn Fn(&KeyEvent)>;
 
 /// Where a window opens.
 #[derive(Clone, Copy)]
@@ -166,9 +167,8 @@ impl App {
         Self { renderer, ..self }
     }
 
-    /// Runs `f` when a key goes down (`true`) or up (`false`). Repeats of a
-    /// held key are left out.
-    pub fn on_key(self, f: impl Fn(&Key, bool) + 'static) -> Self {
+    /// Receives the keys that no view used; see [`Styled::on_key`](crate::Styled::on_key).
+    pub fn on_key(self, f: impl Fn(&KeyEvent) + 'static) -> Self {
         Self {
             on_key: Some(Box::new(f)),
             ..self

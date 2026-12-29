@@ -1,6 +1,5 @@
 //! Labelled buttons.
 
-use super::{enabled_opacity, gated};
 use crate::color::Color;
 use crate::geometry::Corners;
 use crate::reactive::{Signal, signal};
@@ -8,7 +7,7 @@ use crate::theme::{Palette, theme};
 use crate::tree::NodeId;
 use crate::tree::style::{Align, Border, Justify, Length};
 use crate::view;
-use crate::views::{IntoProp, Prop, Styled, View, node_view};
+use crate::views::{IntoProp, Prop, View, node_view};
 use crate::views::{Row, Text};
 
 /// The two button styles. Shared by [`Button`] and
@@ -57,7 +56,6 @@ impl IntoProp<ButtonKind> for ButtonKind {
 pub struct Button {
     node: NodeId,
     kind: Signal<ButtonKind>,
-    enabled: Signal<bool>,
 }
 
 node_view!(Button);
@@ -65,7 +63,6 @@ node_view!(Button);
 impl Button {
     pub fn new(label: impl IntoProp<String>) -> Self {
         let kind = signal(ButtonKind::Primary);
-        let enabled = signal(true);
         let colors = move || kind.get().colors(&theme().colors);
         let row = view! {
             Row(
@@ -76,7 +73,6 @@ impl Button {
                 corners: || Corners::all(theme().components.button.radius),
                 background: move || colors().0,
                 border: move || Border::new(1.0, colors().2),
-                opacity: enabled_opacity(enabled),
             ) {
                 Text(
                     label,
@@ -89,7 +85,6 @@ impl Button {
         Self {
             node: row.node(),
             kind,
-            enabled,
         }
     }
 
@@ -97,18 +92,6 @@ impl Button {
     pub fn kind(self, kind: impl IntoProp<ButtonKind>) -> Self {
         kind.into_prop().forward(self.kind);
         self
-    }
-
-    /// A disabled button is faded and ignores clicks.
-    pub fn enabled(self, enabled: impl IntoProp<bool>) -> Self {
-        enabled.into_prop().forward(self.enabled);
-        self
-    }
-
-    /// Runs `f` when the button is clicked while enabled.
-    pub fn on_click(self, f: impl Fn() + 'static) -> Self {
-        let handler = gated(self.enabled, f);
-        Styled::on_click(self, handler)
     }
 }
 

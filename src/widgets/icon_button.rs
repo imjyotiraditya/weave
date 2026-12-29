@@ -1,6 +1,6 @@
 //! Buttons that show an icon.
 
-use super::{ButtonKind, ROUND, enabled_opacity, gated};
+use super::{ButtonKind, ROUND};
 use crate::geometry::Corners;
 use crate::graphics::image::ImageSource;
 use crate::reactive::{Signal, signal};
@@ -9,7 +9,7 @@ use crate::tree::NodeId;
 use crate::tree::style::{Align, Border, Length};
 use crate::view;
 use crate::views::Stack;
-use crate::views::{IntoProp, Styled, View, node_view};
+use crate::views::{IntoProp, View, node_view};
 use crate::widgets::Icon;
 
 /// A round button showing an icon. Giving it `selected` makes it a toggle,
@@ -26,7 +26,6 @@ pub struct IconButton {
     node: NodeId,
     kind: Signal<ButtonKind>,
     selected: Signal<Option<bool>>,
-    enabled: Signal<bool>,
     icon_size: Signal<f32>,
 }
 
@@ -36,7 +35,6 @@ impl IconButton {
     pub fn new(icon: impl Into<ImageSource>) -> Self {
         let kind = signal(ButtonKind::Secondary);
         let selected = signal(None::<bool>);
-        let enabled = signal(true);
         let icon_size = signal(theme().components.icon_button.icon_size);
 
         // Container, content and outline colours.
@@ -56,7 +54,6 @@ impl IconButton {
                 corners: || Corners::all(theme().components.icon_button.radius.unwrap_or(ROUND)),
                 background: move || colors().0,
                 border: move || Border::new(1.0, colors().2),
-                opacity: enabled_opacity(enabled),
             ) {
                 Icon(icon, icon_size: icon_size, tint: move || colors().1)
             }
@@ -65,7 +62,6 @@ impl IconButton {
             node: stack.node(),
             kind,
             selected,
-            enabled,
             icon_size,
         }
     }
@@ -82,21 +78,9 @@ impl IconButton {
         self
     }
 
-    /// A disabled button is faded and ignores clicks.
-    pub fn enabled(self, enabled: impl IntoProp<bool>) -> Self {
-        enabled.into_prop().forward(self.enabled);
-        self
-    }
-
     /// The icon height in logical pixels.
     pub fn icon_size(self, size: impl IntoProp<f32>) -> Self {
         size.into_prop().forward(self.icon_size);
         self
-    }
-
-    /// Runs `f` when the button is clicked while enabled.
-    pub fn on_click(self, f: impl Fn() + 'static) -> Self {
-        let handler = gated(self.enabled, f);
-        Styled::on_click(self, handler)
     }
 }

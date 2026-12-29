@@ -1,0 +1,164 @@
+//! Which node the keyboard goes to.
+
+use std::rc::Rc;
+
+use super::node::FocusHandler;
+use super::style::Layout;
+use super::{NodeId, Tree, assign, with_tree};
+use crate::geometry::Point;
+
+/// Space left around a node that is scrolled into view.
+const REVEAL_MARGIN: f32 = 8.0;
+
+/// The focused node and what is still to be done about it.
+#[derive(Default)]
+pub(crate) struct Focus {
+    pub node: Option<NodeId>,
+    /// A node to give the focus to, or to take it from, once the tree is built.
+    request: Option<(NodeId, bool)>,
+    /// A node to scroll into view once its place is known.
+    reveal: Option<NodeId>,
+}
+
+impl Tree {
+    /// Gives the focus to `id`, or takes it away, before the next frame.
+    pub fn request_focus(&mut self, id: NodeId, focused: bool) {
+        self.focus.request = Some((id, focused));
+        self.frame_requested = true;
+    }
+
+    /// Whether a focus request or a node to scroll to is waiting.
+    pub fn focus_is_settled(&self) -> bool {
+        self.focus.request.is_none() && self.focus.reveal.is_none()
+    }
+
+    /// Scrolls every container around the node that is to be shown.
+    pub fn reveal_focus(&mut self) {
+        let Some(id) = self.focus.reveal.take() else {
+            return;
+        };
+        let Some(node) = self.nodes.get(id) else {
+            return;
+        };
+        let (rect, mut next) = (node.rect, node.parent);
+        while let Some(parent) = next {
+            let node = &self.nodes[parent];
+            next = node.parent;
+            if !node.style.scroll {
+                continue;
+            }
+            let start = node.along_scroll(rect.origin - node.rect.origin);
+            let length = node.along_scroll(Point::new(rect.width(), rect.height()));
+            let view = node.along_scroll(Point::new(node.size.width, node.size.height));
+            let now = node.along_scroll(node.scroll);
+            // The start stays in view if both ends do not fit.
+            let least = start + length + REVEAL_MARGIN - view;
+            let along = now.max(least).min(start - REVEAL_MARGIN);
+            if along != now {
+                self.scroll_to(parent, along);
+            }
+        }
+    }
+
+    /// Whether `id` and everything around it is enabled.
+    fn is_enabled(&self, id: NodeId) -> bool {
+        let mut next = Some(id);
+        while let Some(node) = next.and_then(|id| self.nodes.get(id)) {
+            if !node.style.enabled {
+                return false;
+            }
+            next = node.parent;
+        }
+        true
+    }
+
+    /// The focused node, unless it is disabled.
+    pub fn focused(&self) -> Option<NodeId> {
+        self.focus.node.filter(|&id| self.is_enabled(id))
+    }
+
+    /// The node that follows the focused one, or comes before it, in the order
+    /// they are written. After the last one comes the first.
+    pub fn focus_beside(&self, forward: bool) -> Option<NodeId> {
+        let mut order = Vec::new();
+        self.push_focusable(self.root?, &mut order);
+        let at = order.iter().position(|&id| Some(id) == self.focus.node);
+        let last = order.len().checked_sub(1)?;
+        let next = match (at, forward) {
+            (None, true) => 0,
+            (None, false) => last,
+            (Some(at), true) if at == last => 0,
+            (Some(at), true) => at + 1,
+            (Some(at), false) => at.checked_sub(1).unwrap_or(last),
+        };
+        Some(order[next])
+    }
+
+    fn push_focusable(&self, id: NodeId, order: &mut Vec<NodeId>) {
+        let node = &self.nodes[id];
+        let empty = node.style.layout != Layout::Contents && node.rect.is_empty();
+        if !node.style.enabled || node.style.opacity == 0.0 || empty {
+            return;
+        }
+        if node.takes_focus() {
+            order.push(id);
+        }
+        for &child in &node.children {
+            self.push_focusable(child, order);
+        }
+    }
+
+    /// Moves the focus and returns the handlers to tell.
+    fn move_focus(&mut self, to: Option<NodeId>, ring: bool) -> Vec<(FocusHandler, bool)> {
+        let from = std::mem::replace(&mut self.focus.node, to);
+        for (id, on) in [(from, false), (to, ring)] {
+            if let Some(id) = id {
+                self.set_ring(id, on);
+            }
+        }
+        if from == to {
+            return Vec::new();
+        }
+        self.focus.reveal = to;
+        self.frame_requested = true;
+        let handler = |(id, on): (Option<NodeId>, bool)| {
+            let handler = self.nodes.get(id?)?.on_focus.as_ref()?;
+            Some((Rc::clone(handler), on))
+        };
+        [(from, false), (to, true)]
+            .into_iter()
+            .filter_map(handler)
+            .collect()
+    }
+
+    fn set_ring(&mut self, id: NodeId, on: bool) {
+        let Some(node) = self.nodes.get_mut(id) else {
+            return;
+        };
+        if assign(&mut node.focus_ring, on) {
+            self.nodes[id].bounds = self.covered_area(id);
+            self.mark_paint(id);
+            self.update_bounds_above(id);
+        }
+    }
+}
+
+/// Gives the focus to a node, or to none. `ring` shows where it is, which only
+/// helps those who use the keyboard.
+pub(crate) fn focus(to: Option<NodeId>, ring: bool) {
+    for (handler, focused) in with_tree(|t| t.move_focus(to, ring)) {
+        handler(focused);
+    }
+}
+
+/// Carries out the latest request.
+pub(crate) fn apply_focus_request() {
+    let target = with_tree(|t| match t.focus.request.take()? {
+        (id, true) if t.nodes.contains_key(id) => Some(Some(id)),
+        (id, false) if t.focus.node == Some(id) => Some(None),
+        _ => None,
+    });
+    if let Some(target) = target {
+        focus(target, false);
+    }
+}

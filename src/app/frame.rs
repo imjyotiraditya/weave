@@ -6,7 +6,7 @@ use crate::reactive::sender;
 use crate::reactive::ticker::run_tickers;
 use crate::theme::Theme;
 use crate::tree::layout::layout;
-use crate::tree::{report_scrolling, with_tree};
+use crate::tree::{apply_focus_request, report_scrolling, with_tree};
 
 /// Brings the tree to the next frame, `dt` seconds after the last one. Returns
 /// whether something goes on moving.
@@ -19,16 +19,18 @@ pub(crate) fn advance(input: &mut Input, dt: f32, viewport: Size, theme: &Theme)
     ticking || flinging || animating
 }
 
-/// Lays out what changed. Lists that scrolled or changed size build new rows,
-/// which need a layout of their own.
+/// Moves the focus and lays out what changed. Lists that scrolled or changed
+/// size build new rows, which need a layout of their own.
 fn settle(viewport: Size, theme: &Theme) {
     for _ in 0..3 {
         report_scrolling();
+        apply_focus_request();
         let settled = with_tree(|t| {
             if t.needs_layout {
                 layout(t, viewport, theme);
             }
-            t.scrolled.is_empty()
+            t.reveal_focus();
+            t.scrolled.is_empty() && t.focus_is_settled()
         });
         if settled {
             return;
