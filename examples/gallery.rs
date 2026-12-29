@@ -137,7 +137,7 @@ fn Items() -> impl View {
                 }
             }
             Row(gap: 8) {
-                TextInput(name, placeholder: "New item", weight: 1, on_submit: add)
+                TextInput(name, placeholder: "New item", description: "New item", weight: 1, on_submit: add)
                 Button(
                     "Add",
                     kind: ButtonKind::Secondary,
@@ -161,7 +161,7 @@ fn main() -> Result<(), whiplash::Error> {
                 Row(align: Align::Center, gap: 12) {
                     Text("Whiplash", style: TextRole::Headline, weight: 1)
                     Text("Dark theme", color: || theme().colors.text_muted)
-                    Switch(dark)
+                    Switch(dark, description: "Dark theme")
                 }
                 Row(gap: 24, weight: 1, align: Align::Stretch) {
                     Section(title: "Counter") { Counter() }
