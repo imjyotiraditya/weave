@@ -1,0 +1,162 @@
+//! A tour of the built-in widgets.
+//!
+//! Run with `cargo run --example gallery`. Text needs a font: by default the
+//! example loads Noto Sans from `/usr/share/fonts/truetype/noto`; point
+//! `WHIPLASH_FONT_DIR` at another directory holding `NotoSans-Regular.ttf` and
+//! `NotoSans-Bold.ttf` to use a different copy.
+
+use std::path::PathBuf;
+
+use whiplash::prelude::*;
+
+const FAMILY: &str = "Noto Sans";
+const ADD: &[u8] = include_bytes!("assets/add.png");
+const REMOVE: &[u8] = include_bytes!("assets/remove.png");
+const CHECK: &[u8] = include_bytes!("assets/check.png");
+const MODES: [&str; 4] = ["Eco", "Comfort", "Sport", "Track"];
+
+fn load_fonts() -> Result<(), whiplash::Error> {
+    let dir = std::env::var_os("WHIPLASH_FONT_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "/usr/share/fonts/truetype/noto".into());
+    for (file, weight) in [
+        ("NotoSans-Regular.ttf", FontWeight::REGULAR),
+        ("NotoSans-Bold.ttf", FontWeight::BOLD),
+    ] {
+        match std::fs::read(dir.join(file)) {
+            Ok(data) => register_font(FAMILY, weight, data)?,
+            Err(e) => eprintln!("gallery: cannot read {}: {e}", dir.join(file).display()),
+        }
+    }
+    Ok(())
+}
+
+fn theme_for(dark: bool) -> Theme {
+    let theme = if dark {
+        Theme::dark()
+    } else {
+        Theme::default()
+    };
+    theme.font_family(FAMILY)
+}
+
+/// A titled card that takes an equal share of the row.
+#[component]
+fn Section(title: Prop<String>, children: Children) -> impl View {
+    view! {
+        Card(weight: 1) {
+            Text(title, style: TextRole::Title)
+            (children)
+        }
+    }
+}
+
+#[component]
+fn Counter() -> impl View {
+    let count = signal(0);
+    view! {
+        Column(gap: 16) {
+            Text("{count}", style: TextRole::Display)
+            Row(gap: 8, align: Align::Center) {
+                IconButton(
+                    REMOVE,
+                    enabled: move || count.get() > 0,
+                    on_click: move || count.update(|c| *c -= 1),
+                )
+                IconButton(ADD, on_click: move || count.update(|c| *c += 1))
+            }
+            Row(gap: 8) {
+                Button("Add ten", on_click: move || count.update(|c| *c += 10))
+                Button(
+                    "Reset",
+                    kind: ButtonKind::Secondary,
+                    enabled: move || count.get() != 0,
+                    on_click: move || count.set(0),
+                )
+            }
+        }
+    }
+}
+
+#[component]
+fn Controls() -> impl View {
+    let level = signal(0.4_f32);
+    let mode = signal(1_usize);
+    let assist = signal(true);
+    view! {
+        Column(gap: 24) {
+            Row(gap: 12, align: Align::Center) {
+                Text("Level", weight: 1)
+                Text(
+                    "{level.get() * 100.0:.0}%",
+                    style: TextRole::Label,
+                    color: || theme().colors.text_muted,
+                )
+            }
+            Slider(level)
+            Scroll(layout: Layout::Row, gap: 8, width: Length::Fill) {
+                for (i, name) in MODES.into_iter().enumerate() {
+                    Chip(name, selected: move || mode.get() == i, on_click: move || mode.set(i))
+                }
+            }
+            Row(gap: 12, align: Align::Center) {
+                Text("Assist", weight: 1)
+                Switch(assist)
+            }
+            if assist.get() {
+                Row(gap: 8, align: Align::Center) {
+                    Icon(CHECK, icon_size: 18)
+                    Text("Assist tuned for {MODES[mode.get()]}")
+                }
+            } else {
+                Text("Assist is off")
+            }
+        }
+    }
+}
+
+#[component]
+fn Items() -> impl View {
+    let items = signal((1..=12).collect::<Vec<u32>>());
+    view! {
+        Column(gap: 16, weight: 1) {
+            Scroll(weight: 1, width: Length::Fill) {
+                for n in items.get() {
+                    Column(width: Length::Fill) {
+                        Text("Item {n}", padding_vertical: 12)
+                        Divider()
+                    }
+                }
+            }
+            Button(
+                "Add item",
+                kind: ButtonKind::Secondary,
+                on_click: move || items.update(|v| v.push(v.len() as u32 + 1)),
+            )
+        }
+    }
+}
+
+fn main() -> Result<(), whiplash::Error> {
+    load_fonts()?;
+    set_theme(theme_for(false));
+
+    App::new("Whiplash gallery").size(1024.0, 600.0).run(|| {
+        let dark = signal(false);
+        effect(move || set_theme(theme_for(dark.get())));
+        view! {
+            Column(size: Length::Fill, padding: 24, gap: 24) {
+                Row(align: Align::Center, gap: 12) {
+                    Text("Whiplash", style: TextRole::Headline, weight: 1)
+                    Text("Dark theme", color: || theme().colors.text_muted)
+                    Switch(dark)
+                }
+                Row(gap: 24, weight: 1, align: Align::Stretch) {
+                    Section(title: "Counter") { Counter() }
+                    Section(title: "Controls") { Controls() }
+                    Section(title: "List") { Items() }
+                }
+            }
+        }
+    })
+}
