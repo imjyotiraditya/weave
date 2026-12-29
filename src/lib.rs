@@ -107,8 +107,8 @@ pub use views::{
     Show, Spacer, Stack, Styled, Text, View,
 };
 pub use widgets::{
-    Button, ButtonKind, Card, Chip, Divider, Icon, IconButton, Segmented, Slider, Switch,
-    TextInput, VerticalDivider,
+    Button, ButtonKind, Card, Checkbox, Chip, Dialog, Divider, Icon, IconButton, Progress,
+    Segmented, Select, Slider, Switch, TextInput, VerticalDivider,
 };
 pub use winit::keyboard::{Key, ModifiersState as Modifiers, NamedKey};
 
@@ -225,12 +225,12 @@ pub use whiplash_macros::view;
 /// Everything needed to write views.
 pub mod prelude {
     pub use crate::{
-        Align, App, Border, Button, ButtonKind, Canvas, Card, Children, Chip, Color, Column,
-        Container, Corners, Divider, FontWeight, For, Fragment, Icon, IconButton, Image, Insets,
-        IntoProp, Justify, Layout, Length, List, Point, Prop, Row, Scroll, Segmented, Show, Signal,
-        SignalSender, Slider, Spacer, Stack, Styled, Switch, Text, TextInput, TextRole, Theme,
-        VerticalDivider, View, component, effect, quit, register_font, set_theme, signal, theme,
-        ticker, timer, transition, view,
+        Align, App, Border, Button, ButtonKind, Canvas, Card, Checkbox, Children, Chip, Color,
+        Column, Container, Corners, Dialog, Divider, FontWeight, For, Fragment, Icon, IconButton,
+        Image, Insets, IntoProp, Justify, Layout, Length, List, Point, Progress, Prop, Row, Scroll,
+        Segmented, Select, Show, Signal, SignalSender, Slider, Spacer, Stack, Styled, Switch, Text,
+        TextInput, TextRole, Theme, VerticalDivider, View, component, effect, quit, register_font,
+        set_theme, signal, theme, ticker, timer, transition, view,
     };
 }
 

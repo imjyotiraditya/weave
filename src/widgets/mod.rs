@@ -4,28 +4,38 @@
 
 mod button;
 mod card;
+mod checkbox;
 mod chip;
+mod dialog;
 mod divider;
 mod icon;
 mod icon_button;
+mod progress;
 mod segmented;
+mod select;
 mod slider;
 mod switch;
 mod text_input;
 
 pub use button::{Button, ButtonKind};
 pub use card::Card;
+pub use checkbox::Checkbox;
 pub use chip::Chip;
+pub use dialog::Dialog;
 pub use divider::{Divider, VerticalDivider};
 pub use icon::Icon;
 pub use icon_button::IconButton;
+pub use progress::Progress;
 pub use segmented::Segmented;
+pub use select::Select;
 pub use slider::Slider;
 pub use switch::Switch;
 pub use text_input::TextInput;
 
 #[cfg(feature = "accessibility")]
-pub(crate) use {slider::SliderElement, switch::SwitchElement, text_input::Field};
+pub(crate) use {
+    progress::ProgressElement, slider::SliderElement, switch::SwitchElement, text_input::Field,
+};
 
 use crate::color::Color;
 use crate::theme::Theme;

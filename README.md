@@ -66,7 +66,8 @@ to date. Other threads write to a signal through its `sender()`. The pages of
 |---|---|
 | Layout | `Row`, `Column`, `Stack`, `Scroll`, `List`, `Spacer` |
 | Content | `Text`, `Image`, `Icon`, `Canvas` |
-| Controls | `Button`, `IconButton`, `Switch`, `Slider`, `Segmented`, `Chip`, `TextInput`, `Card`, `Divider` |
+| Controls | `Button`, `IconButton`, `Switch`, `Checkbox`, `Slider`, `Segmented`, `Select`, `Chip`, `TextInput` |
+| Surfaces | `Card`, `Dialog`, `Divider`, `Progress` |
 | Time | `ticker`, `transition`, `timer`, `Signal::stale_after` |
 
 `cargo run --release --example gallery` shows the widgets. All of them work with

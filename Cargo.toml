@@ -78,6 +78,10 @@ name = "keyboard"
 required-features = ["testing"]
 
 [[test]]
+name = "layers"
+required-features = ["testing"]
+
+[[test]]
 name = "partial_redraw"
 required-features = ["testing"]
 

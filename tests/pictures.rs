@@ -107,6 +107,53 @@ fn widgets_in_the_light_theme() {
     show("light.png", Theme::default());
 }
 
+fn controls() -> impl View {
+    let (yes, no) = (signal(true), signal(false));
+    let output = signal(2);
+    view! {
+        Column(padding: 24, gap: 14, size: Length::Fill) {
+            Checkbox(yes, "Ticked")
+            Checkbox(no, "Not ticked")
+            Progress(0.4)
+            Select(output, options: [(1, "Speakers"), (2, "Headphones"), (3, "None")])
+            Text("Below the list")
+        }
+    }
+}
+
+/// The list opened with the keyboard.
+#[test]
+fn an_open_list() {
+    load_font();
+    set_theme(Theme::default().font_family("Ubuntu"));
+    let mut window = TestWindow::new(300, 380, controls).with_buffers(1);
+    window.frame(0.0);
+    window.press(Key::Named(NamedKey::Tab), Modifiers::SHIFT);
+    window.press(Key::Named(NamedKey::Enter), Modifiers::empty());
+    check("list.png", [300, 380], window);
+}
+
+#[test]
+fn a_dialog() {
+    load_font();
+    set_theme(Theme::default().font_family("Ubuntu"));
+    let root = || {
+        view! {
+            (controls())
+            Dialog {
+                Text("Delete all items?", style: TextRole::Title)
+                Text("They cannot be brought back.")
+                Row(gap: 8) {
+                    Button("Delete")
+                    Button("Keep", kind: ButtonKind::Secondary)
+                }
+            }
+        }
+    };
+    let window = TestWindow::new(300, 380, root).with_buffers(1);
+    check("dialog.png", [300, 380], window);
+}
+
 #[test]
 fn widgets_from_right_to_left() {
     show("right_to_left.png", Theme::default().right_to_left(true));

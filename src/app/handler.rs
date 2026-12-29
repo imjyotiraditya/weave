@@ -22,7 +22,7 @@ use crate::graphics::backend::Presented;
 use crate::graphics::region::Region;
 use crate::reactive::{Scope, batch, sender, timer};
 use crate::theme::theme;
-use crate::tree::{NodeId, with_tree};
+use crate::tree::{NodeId, show, with_tree};
 
 /// Longest frame step fed to animations, so a stall does not make them jump.
 const MAX_FRAME_STEP: f32 = 0.1;
@@ -219,11 +219,7 @@ impl ApplicationHandler<Wake> for Handler {
             Err(e) => return self.fail(event_loop, e),
         }
         if let Some(build) = self.root.take() {
-            let node = Scope::root().run(build);
-            with_tree(|t| {
-                t.root = Some(node);
-                t.mark_layout(node);
-            });
+            Scope::root().run(|| show(build));
         }
     }
 

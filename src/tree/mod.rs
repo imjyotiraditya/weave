@@ -18,14 +18,14 @@ use slotmap::{SlotMap, new_key_type};
 
 use self::element::Element;
 use self::focus::Focus;
-use self::style::{Layout, Style};
+use self::style::{Align, Layout, Style};
 use crate::geometry::{Point, Rect};
 use crate::graphics::region::Region;
 use crate::reactive::on_cleanup;
 
 pub(crate) use self::bind::{bind, bind_element};
 pub(crate) use self::focus::{apply_focus_request, focus};
-pub(crate) use self::meaning::{describe, describe_selected};
+pub(crate) use self::meaning::{Kind, describe, describe_kind, describe_selected};
 pub(crate) use self::node::{Node, Typing};
 
 new_key_type! {
@@ -47,6 +47,8 @@ pub(crate) struct Tree {
     pub nodes: SlotMap<NodeId, Node>,
     pub root: Option<NodeId>,
     pub needs_layout: bool,
+    /// Children of the root that cover the window, the topmost last.
+    pub layers: Vec<NodeId>,
     /// Screen area left by nodes that are gone.
     pub damage: Region,
     pub animating: Vec<NodeId>,
@@ -146,12 +148,29 @@ impl Tree {
                 stack.extend(node.children);
             }
         }
+        self.layers.retain(|layer| self.nodes.contains_key(*layer));
         if self.root == Some(id) {
             self.root = None;
         }
         if self.focus.node.is_some_and(|n| !self.nodes.contains_key(n)) {
             self.focus.node = None;
         }
+    }
+
+    /// Puts `layer` above everything else. Returns the node that had the focus,
+    /// and whether it showed that.
+    pub fn open_layer(&mut self, layer: NodeId) -> Option<(NodeId, bool)> {
+        self.append(self.root?, layer);
+        self.layers.push(layer);
+        let focused = self.focus.node?;
+        self.request_focus(focused, false);
+        Some((focused, self.nodes[focused].focus_ring))
+    }
+
+    /// The part of the tree that can be used now: the topmost layer, or
+    /// everything.
+    pub fn front(&self) -> Option<NodeId> {
+        self.layers.last().copied().or(self.root)
     }
 
     /// Marks `id` for re-measurement, and every ancestor whose size may depend on it.
@@ -322,6 +341,25 @@ impl Tree {
             }
         }
     }
+}
+
+/// Makes what `build` returns the content of the window. Layers it opens lie
+/// above it.
+pub(crate) fn show(build: impl FnOnce() -> NodeId) {
+    let window = Tree::create(
+        Box::new(element::Empty),
+        Style {
+            layout: Layout::Stack,
+            align: Align::Stretch,
+            ..Style::default()
+        },
+    );
+    with_tree(|t| t.root = Some(window));
+    let content = build();
+    with_tree(|t| {
+        t.append(window, content);
+        t.nodes[window].children.rotate_right(1);
+    });
 }
 
 /// Tells the handlers of scroll containers that moved or changed size.

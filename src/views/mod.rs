@@ -8,6 +8,7 @@ mod container;
 mod custom;
 mod for_each;
 mod image;
+pub(crate) mod layer;
 mod prop;
 mod scroll;
 pub(crate) mod styled;

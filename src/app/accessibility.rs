@@ -16,9 +16,9 @@ use crate::geometry::Point;
 use crate::reactive::sender::run_on_ui;
 use crate::tree::node::Typing;
 use crate::tree::style::Layout;
-use crate::tree::{self, Tree, focus, with_tree};
+use crate::tree::{self, Kind, Tree, focus, with_tree};
 use crate::views::{ImageElement, TextElement};
-use crate::widgets::{Field, SliderElement, SwitchElement};
+use crate::widgets::{Field, ProgressElement, SliderElement, SwitchElement};
 
 /// The window itself. No node has this number.
 const WINDOW: NodeId = NodeId(0);
@@ -76,8 +76,9 @@ fn describe(tree: &Tree, title: &str, scale: f32) -> TreeUpdate {
     };
     let mut window = Node::new(Role::Window);
     window.set_label(title);
+    // What lies below a layer cannot be used.
     let root = tree
-        .root
+        .front()
         .and_then(|root| teller.visit(root, Point::ZERO, true));
     window.set_children(Vec::from_iter(root));
     let mut nodes = teller.nodes;
@@ -172,6 +173,21 @@ impl Teller<'_> {
             about
         } else if let Some(slider) = node.element.downcast_ref::<SliderElement>() {
             about_slider(slider)
+        } else if let Some(progress) = node.element.downcast_ref::<ProgressElement>() {
+            let mut about = Node::new(Role::ProgressIndicator);
+            about.set_numeric_value(progress.value.into());
+            about.set_min_numeric_value(0.0);
+            about.set_max_numeric_value(1.0);
+            about
+        } else if let Some(kind) = meaning.and_then(|meaning| meaning.kind) {
+            match kind {
+                Kind::CheckBox => Node::new(Role::CheckBox),
+                Kind::Dialog => {
+                    let mut about = Node::new(Role::Dialog);
+                    about.set_modal();
+                    about
+                }
+            }
         } else if node.on_click.is_some() {
             Node::new(Role::Button)
         } else if node.style.scroll {
@@ -295,6 +311,31 @@ mod tests {
         let mut lines = Vec::new();
         add(Reading::new(update, true).state().root(), &mut lines);
         lines
+    }
+
+    #[test]
+    fn only_the_topmost_layer_is_told() {
+        let window = view! { Stack() }.node();
+        with_tree(|t| t.root = Some(window));
+        let agreed = signal(true);
+        let below = view! { Text("Below") }.node();
+        with_tree(|t| t.append(window, below));
+        let _dialog = view! {
+            Dialog {
+                Checkbox(agreed, "Agreed")
+                Progress(0.25, description: "Update")
+            }
+        };
+        assert_eq!(
+            read(window),
+            [
+                r#"Window "Test" focused"#,
+                r#"Dialog"#,
+                r#"CheckBox "Agreed" True"#,
+                r#"Label "Agreed""#,
+                r#"ProgressIndicator "Update" 0.25"#,
+            ]
+        );
     }
 
     fn ask(action: Action, id: tree::NodeId) {

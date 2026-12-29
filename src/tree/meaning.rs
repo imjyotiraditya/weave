@@ -3,6 +3,13 @@
 use super::NodeId;
 use crate::views::Prop;
 
+/// What a node is where neither its element nor its handlers tell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    CheckBox,
+    Dialog,
+}
+
 /// What a screen reader cannot tell from the element of a node.
 #[cfg(feature = "accessibility")]
 #[derive(Default)]
@@ -10,6 +17,7 @@ pub(crate) struct Meaning {
     pub description: String,
     /// Whether it is chosen, if it can be.
     pub selected: Option<bool>,
+    pub kind: Option<Kind>,
 }
 
 #[cfg(feature = "accessibility")]
@@ -32,4 +40,11 @@ pub(crate) fn describe_selected(id: NodeId, selected: Prop<Option<bool>>) {
     follow(id, selected, |meaning| &mut meaning.selected);
     #[cfg(not(feature = "accessibility"))]
     let _ = (id, selected);
+}
+
+pub(crate) fn describe_kind(id: NodeId, kind: Kind) {
+    #[cfg(feature = "accessibility")]
+    follow(id, Prop::Static(Some(kind)), |meaning| &mut meaning.kind);
+    #[cfg(not(feature = "accessibility"))]
+    let _ = (id, kind);
 }

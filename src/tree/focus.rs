@@ -10,12 +10,19 @@ use crate::geometry::Rect;
 /// Space left around a node that is scrolled into view.
 const REVEAL_MARGIN: f32 = 8.0;
 
+struct Request {
+    id: NodeId,
+    focused: bool,
+    /// Show where the focus is.
+    ring: bool,
+}
+
 /// The focused node and what is still to be done about it.
 #[derive(Default)]
 pub(crate) struct Focus {
     pub node: Option<NodeId>,
     /// A node to give the focus to, or to take it from, once the tree is built.
-    request: Option<(NodeId, bool)>,
+    request: Option<Request>,
     /// A node to scroll into view once its place is known.
     reveal: Option<NodeId>,
 }
@@ -23,7 +30,21 @@ pub(crate) struct Focus {
 impl Tree {
     /// Gives the focus to `id`, or takes it away, before the next frame.
     pub fn request_focus(&mut self, id: NodeId, focused: bool) {
-        self.focus.request = Some((id, focused));
+        self.focus.request = Some(Request {
+            id,
+            focused,
+            ring: false,
+        });
+        self.frame_requested = true;
+    }
+
+    /// Like [`request_focus`](Self::request_focus), showing it if `ring`.
+    pub fn return_focus(&mut self, id: NodeId, ring: bool) {
+        self.focus.request = Some(Request {
+            id,
+            focused: true,
+            ring,
+        });
         self.frame_requested = true;
     }
 
@@ -101,7 +122,7 @@ impl Tree {
     /// they are written. After the last one comes the first.
     pub fn focus_beside(&self, forward: bool) -> Option<NodeId> {
         let mut order = Vec::new();
-        self.push_focusable(self.root?, &mut order);
+        self.push_focusable(self.front()?, &mut order);
         let at = order.iter().position(|&id| Some(id) == self.focus.node);
         let last = order.len().checked_sub(1)?;
         let next = match (at, forward) {
@@ -173,12 +194,15 @@ pub(crate) fn focus(to: Option<NodeId>, ring: bool) {
 
 /// Carries out the latest request.
 pub(crate) fn apply_focus_request() {
-    let target = with_tree(|t| match t.focus.request.take()? {
-        (id, true) if t.nodes.contains_key(id) => Some(Some(id)),
-        (id, false) if t.focus.node == Some(id) => Some(None),
-        _ => None,
+    let target = with_tree(|t| {
+        let Request { id, focused, ring } = t.focus.request.take()?;
+        match focused {
+            true if t.nodes.contains_key(id) => Some((Some(id), ring)),
+            false if t.focus.node == Some(id) => Some((None, false)),
+            _ => None,
+        }
     });
-    if let Some(target) = target {
-        focus(target, false);
+    if let Some((target, ring)) = target {
+        focus(target, ring);
     }
 }

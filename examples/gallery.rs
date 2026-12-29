@@ -54,6 +54,11 @@ fn Section(title: Prop<String>, children: Children) -> impl View {
 #[component]
 fn Counter() -> impl View {
     let count = signal(0);
+    let asking = signal(false);
+    let reset = move || {
+        count.set(0);
+        asking.set(false);
+    };
     view! {
         Column(gap: 16) {
             Text("{count}", style: TextRole::Display)
@@ -72,8 +77,22 @@ fn Counter() -> impl View {
                     "Reset",
                     kind: ButtonKind::Secondary,
                     enabled: move || count.get() != 0,
-                    on_click: move || count.set(0),
+                    on_click: move || asking.set(true),
                 )
+            }
+            Progress(move || count.get() as f32 / 100.0, description: "Count")
+            if asking.get() {
+                Dialog(on_close: move || asking.set(false)) {
+                    Text("Start again from zero?", style: TextRole::Title)
+                    Row(gap: 8) {
+                        Button("Reset", on_click: reset)
+                        Button(
+                            "Keep {count}",
+                            kind: ButtonKind::Secondary,
+                            on_click: move || asking.set(false),
+                        )
+                    }
+                }
             }
         }
     }

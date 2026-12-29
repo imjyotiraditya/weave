@@ -32,7 +32,7 @@ use crate::graphics::scene::Scene;
 use crate::reactive::{Scope, batch};
 use crate::text;
 use crate::theme::theme;
-use crate::tree::{invalidate_all, with_tree};
+use crate::tree::{invalidate_all, show, with_tree};
 use crate::views::View;
 use crate::{Key, Modifiers};
 
@@ -79,11 +79,7 @@ impl TestWindow {
         clipboard::connect_memory();
         scene.resize(Size::new(width as f32, height as f32), 1.0);
         let scope = Scope::root().child();
-        let node = scope.run(root).node();
-        with_tree(|t| {
-            t.root = Some(node);
-            t.mark_layout(node);
-        });
+        scope.run(|| show(|| root().node()));
         Self {
             scene,
             input: Input::default(),
