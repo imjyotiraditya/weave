@@ -99,10 +99,22 @@ A device usually needs one renderer and one window system:
 ## Benchmarks
 
 The same screens in whiplash and in Slint 1.19.1, each redrawn 60 times a second.
-Medians of 10 runs on a laptop with a Ryzen 9 8945HS and its Radeon 780M,
-Windows 11 and Rust 1.99.1. An embedded board will give other numbers.
+Medians of 10 runs on a laptop with a Ryzen 9 8945HS and its Radeon 780M. An
+embedded board will give other numbers.
 
-Without a GPU, drawn by the processor:
+Linux on Wayland (Weston 13 without a display, in WSL 2), drawn by the processor,
+with two cores for the program:
+
+| | whiplash | Slint |
+|---|---|---|
+| CPU per update, a changing number | **168 µs** | 337 µs |
+| CPU per update, a moving gauge | **337 µs** | 1554 µs |
+| CPU per update, a scrolling list of 1,000 rows | **526 µs** | 836 µs |
+| CPU per update, the whole screen | 1025 µs | **1005 µs** |
+| Peak memory, the list | **15 MB** | 26 MB |
+| Program size | **4.6 MB** | 16.6 MB |
+
+Windows 11, drawn by the processor:
 
 | | whiplash | Slint |
 |---|---|---|
@@ -115,7 +127,7 @@ Without a GPU, drawn by the processor:
 | Crates | **57** | 238 |
 | Clean build | **43 s** | 97 s |
 
-With OpenGL:
+Windows 11, with OpenGL:
 
 | | whiplash | Slint, FemtoVG | Slint, Skia |
 |---|---|---|---|
@@ -133,8 +145,8 @@ With OpenGL:
 | Crates | **62** | 245 | 270 |
 | Clean build | **48 s** | 101 s | 118 s |
 
-While nothing changes, all of them use 0.4 to 0.5 % of one core, measuring
-included. Most runs are within 10 to 50 % of each other and a few are further
+While nothing changes, all of them use 0.4 to 0.5 % of one core on Windows and 0.1
+to 0.2 % on Linux, measuring included. Most runs are within 10 to 50 % of each other and a few are further
 off, so small differences mean little. Skia with partial rendering measured much
 the same as without it.
 Most of the memory with OpenGL is the driver's. Part of whiplash's GPU time is a
