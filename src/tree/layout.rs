@@ -99,16 +99,24 @@ fn measure(tree: &mut Tree, id: NodeId, constraints: Constraints, theme: &Theme)
         let at = tree.nodes[child].style.offset.unwrap_or_default();
         tree.nodes[child].offset = Point::new(style.padding.left + at.x, style.padding.top + at.y);
     }
+    if theme.right_to_left {
+        for i in first..end {
+            let child = &mut tree.nodes[tree.flow[i]];
+            child.offset.x = size.width - child.offset.x - child.size.width;
+        }
+    }
     tree.flow.truncate(first);
 
     let node = &mut tree.nodes[id];
+    let scrolled = node.scrolled();
+    node.mirrored = theme.right_to_left;
     let resized = node.size != size;
     node.size = size;
     node.cache = Some((constraints, size));
     node.layout_dirty = false;
     node.needs_place = true;
     if style.scroll {
-        let scroll = node.limit_scroll(node.along_scroll(node.scroll));
+        let scroll = node.limit_scroll(scrolled);
         if assign(&mut node.scroll, scroll) || resized {
             tree.report_scroll(id);
         }

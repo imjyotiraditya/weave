@@ -5,7 +5,7 @@ use std::rc::Rc;
 use super::node::FocusHandler;
 use super::style::Layout;
 use super::{NodeId, Tree, assign, with_tree};
-use crate::geometry::{Point, Rect};
+use crate::geometry::Rect;
 
 /// Space left around a node that is scrolled into view.
 const REVEAL_MARGIN: f32 = 8.0;
@@ -66,10 +66,11 @@ impl Tree {
             }
             let fits = whole.height() <= node.size.height && whole.width() <= node.size.width;
             let rect = if fits && parent != id { whole } else { caret };
-            let start = node.along_scroll(rect.origin - node.rect.origin);
-            let length = node.along_scroll(Point::new(rect.width(), rect.height()));
-            let view = node.along_scroll(Point::new(node.size.width, node.size.height));
-            let now = node.along_scroll(node.scroll);
+            let length = node.scroll_length(rect.size);
+            let view = node.scroll_length(node.size);
+            let start = node.along_scroll(rect.center() - node.rect.center());
+            let start = start + (view - length) / 2.0;
+            let now = node.scrolled();
             // The start stays in view if both ends do not fit.
             let least = start + length + REVEAL_MARGIN - view;
             let along = now.max(least).min(start - REVEAL_MARGIN);

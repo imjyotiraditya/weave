@@ -53,6 +53,39 @@ fn Repeated<T: Clone + 'static>(
 }
 
 #[test]
+fn a_mirrored_row_scrolls_from_the_right() {
+    set_theme(Theme::default().right_to_left(true));
+    let offset = signal(0.0);
+    let mut window = show(move || {
+        view! {
+            Scroll(layout: Layout::Row, size: Length::Fill, offset: offset) {
+                Tile(color: RED, side: 60.0)
+                Tile(color: GREEN, side: 60.0)
+                Tile(color: BLUE, side: 60.0)
+            }
+        }
+    });
+    let shown = |window: &TestWindow| [RED, GREEN, BLUE].map(|color| count(window, color) / 60);
+    assert_eq!(shown(&window), [60, 40, 0]);
+    window.drag(Point::new(10.0, 10.0), Point::new(50.0, 10.0));
+    window.frame(0.0);
+    assert!(offset.get() > 0.0, "the content follows the finger");
+    offset.set(f32::INFINITY);
+    window.frame(0.0);
+    window.frame(0.0);
+    assert_eq!((offset.get(), shown(&window)), (80.0, [0, 40, 60]));
+}
+
+#[test]
+fn a_mirrored_slider_starts_on_the_right() {
+    set_theme(Theme::default().right_to_left(true));
+    let level = signal(0.0);
+    let mut window = show(move || view! { Slider(level) });
+    window.click(25.0, 10.0);
+    assert_eq!(level.get(), 0.75);
+}
+
+#[test]
 fn a_property_follows_its_signal_or_keeps_its_default() {
     let color = signal(RED);
     let mut window = show(move || {

@@ -372,6 +372,10 @@ pub struct Theme {
     pub colors: Palette,
     pub typography: Typography,
     pub components: ComponentTokens,
+    /// Whether the interface is read from right to left. Every start is then on
+    /// the right: rows, alignment, padding, corners and offsets are mirrored,
+    /// and so are the controls. What a [`Canvas`](crate::Canvas) draws is not.
+    pub right_to_left: bool,
 }
 
 impl Theme {
@@ -386,6 +390,13 @@ impl Theme {
     /// Sets the font family of all text.
     pub fn font_family(mut self, family: impl Into<String>) -> Self {
         self.typography.family = family.into();
+        self
+    }
+
+    /// Sets the direction the interface is read in; see
+    /// [`right_to_left`](Self#structfield.right_to_left).
+    pub fn right_to_left(mut self, right_to_left: bool) -> Self {
+        self.right_to_left = right_to_left;
         self
     }
 

@@ -83,8 +83,8 @@ pub trait Styled: Sized {
         justify: Justify => Layout, |s, v| assign(&mut s.justify, v);
         align: Align => Layout, |s, v| assign(&mut s.align, v);
         align_self: Align => Layout, |s, v| assign(&mut s.align_self, Some(v));
-        /// Places the view at this offset from the parent's content box,
-        /// outside the parent's flow.
+        /// Places the view at this offset from the start of the parent's content
+        /// box, outside the parent's flow.
         offset: Point => Layout, |s, v| assign(&mut s.offset, Some(v));
         clip: bool => Paint, |s, v| assign(&mut s.clip, v);
         background: Color => Paint, |s, v| assign(&mut s.background, v);

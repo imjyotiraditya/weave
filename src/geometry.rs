@@ -275,6 +275,14 @@ impl Insets {
         }
     }
 
+    pub(crate) fn mirrored(self) -> Self {
+        Self {
+            left: self.right,
+            right: self.left,
+            ..self
+        }
+    }
+
     pub fn horizontal(&self) -> f32 {
         self.left + self.right
     }
@@ -307,6 +315,15 @@ impl Corners {
 
     pub fn is_zero(&self) -> bool {
         *self == Self::ZERO
+    }
+
+    pub(crate) fn mirrored(self) -> Self {
+        Self {
+            top_start: self.top_end,
+            top_end: self.top_start,
+            bottom_end: self.bottom_start,
+            bottom_start: self.bottom_end,
+        }
     }
 
     /// Limits each radius to half the smaller side of `size`.

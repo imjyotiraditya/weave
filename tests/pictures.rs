@@ -108,6 +108,11 @@ fn widgets_in_the_light_theme() {
 }
 
 #[test]
+fn widgets_from_right_to_left() {
+    show("right_to_left.png", Theme::default().right_to_left(true));
+}
+
+#[test]
 fn widgets_in_the_dark_theme() {
     show("dark.png", Theme::dark());
 }

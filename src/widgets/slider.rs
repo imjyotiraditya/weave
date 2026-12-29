@@ -9,7 +9,7 @@ use crate::geometry::{Point, Rect, Size};
 use crate::graphics::paint::{Anchor, PaintContext};
 use crate::reactive::Signal;
 use crate::text::{Font, FontWeight};
-use crate::theme::Theme;
+use crate::theme::{Theme, theme};
 use crate::tree::element::Element;
 use crate::tree::style::Style;
 use crate::tree::{Invalidate, Tree, assign, bind_element, with_tree};
@@ -65,14 +65,25 @@ impl Element for SliderElement {
         let half = k.track_height / 2.0;
         // The knob travels between the ends of the track, inside a thicker one.
         let end = r.max(half);
-        let x = rect.x() + end + (rect.width() - 2.0 * end) * self.value;
+        let mirrored = cx.theme().right_to_left;
+        let share = if mirrored {
+            1.0 - self.value
+        } else {
+            self.value
+        };
+        let x = rect.x() + end + (rect.width() - 2.0 * end) * share;
         let y = rect.center().y;
         let track = |x0: f32, x1: f32| Rect::new(x0, y - half, (x1 - x0).max(0.0), k.track_height);
 
         cx.fill_rect(track(rect.x(), rect.right()), half, c.surface_sunken);
         if self.value > 0.0 {
             let fill = self.color.unwrap_or(c.accent);
-            cx.fill_rect(track(rect.x(), x + half), half, fill);
+            let filled = if mirrored {
+                track(x - half, rect.right())
+            } else {
+                track(rect.x(), x + half)
+            };
+            cx.fill_rect(filled, half, fill);
         }
 
         // The knob: a disc with a hairline, tinted on hover.
@@ -118,15 +129,27 @@ impl Slider {
             .on_pointer(move |event| {
                 let dragging = matches!(event.phase, PointerPhase::Down | PointerPhase::Move);
                 if dragging && event.size.width > 0.0 {
-                    value.set((event.position.x / event.size.width).clamp(0.0, 1.0));
+                    let share = (event.position.x / event.size.width).clamp(0.0, 1.0);
+                    value.set(if theme().right_to_left {
+                        1.0 - share
+                    } else {
+                        share
+                    });
                 }
             })
             .on_key(move |event| {
                 let now = value.get_untracked();
+                let right = if theme().right_to_left {
+                    -KEY_STEP
+                } else {
+                    KEY_STEP
+                };
                 let to = match event.key {
                     _ if !event.pressed => return false,
-                    Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowDown) => now - KEY_STEP,
-                    Key::Named(NamedKey::ArrowRight | NamedKey::ArrowUp) => now + KEY_STEP,
+                    Key::Named(NamedKey::ArrowLeft) => now - right,
+                    Key::Named(NamedKey::ArrowRight) => now + right,
+                    Key::Named(NamedKey::ArrowDown) => now - KEY_STEP,
+                    Key::Named(NamedKey::ArrowUp) => now + KEY_STEP,
                     Key::Named(NamedKey::Home) => 0.0,
                     Key::Named(NamedKey::End) => 1.0,
                     _ => return false,

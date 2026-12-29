@@ -71,7 +71,8 @@ to date. Other threads write to a signal through its `sender()`. The pages of
 
 `cargo run --release --example gallery` shows the widgets. All of them work with
 the keyboard: Tab moves the focus. `enabled`, `focus` and `on_key` are properties
-of every view. On Wayland a keyboard on the screen can type, through version 1 or
+of every view. `Theme::right_to_left` mirrors the interface for languages written
+that way. On Wayland a keyboard on the screen can type, through version 1 or
 3 of the text input protocol.
 
 ## Platforms
@@ -157,7 +158,6 @@ back buffer, as here.
 
 - One window per process.
 - No accessibility tree.
-- Right-to-left text is laid out, but rows and controls are not mirrored for it.
 - Needs a window system; it does not draw to a display directly.
 
 ## Licence

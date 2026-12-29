@@ -89,36 +89,41 @@ impl NodePainter<'_> {
 
     fn record(&mut self, node: &Node) -> Vec<Part> {
         let style = &node.style;
+        let (padding, corners) = if self.theme.right_to_left {
+            (style.padding.mirrored(), style.corners.mirrored())
+        } else {
+            (style.padding, style.corners)
+        };
         let mut cx = PaintContext {
             recorder: self.recorder,
             images: self.images,
             theme: self.theme,
             scale: self.scale,
-            bounds: node.rect.inset(style.padding),
-            corners: style.corners,
+            bounds: node.rect.inset(padding),
+            corners,
             pressed: node.pressed,
             hovered: node.hovered,
         };
         if style.elevation > 0.0 {
-            cx.shadow(node.rect, style.corners, style.elevation);
+            cx.shadow(node.rect, corners, style.elevation);
         }
         if !style.background.is_transparent() {
-            cx.fill_rect(node.rect, style.corners, style.background);
+            cx.fill_rect(node.rect, corners, style.background);
         }
         let highlight = cx.highlight_opacity();
         if highlight > 0.0 && node.is_interactive() {
             let color = style.highlight.unwrap_or(self.theme.colors.text);
             if !color.is_transparent() {
-                cx.fill_rect(node.rect, style.corners, color.with_opacity(highlight));
+                cx.fill_rect(node.rect, corners, color.with_opacity(highlight));
             }
         }
         if let Some(border) = style.border {
-            cx.stroke_rect(node.rect, style.corners, border.width, border.color);
+            cx.stroke_rect(node.rect, corners, border.width, border.color);
         }
         node.element.paint(&mut cx);
         if node.focus_ring {
             let reach = RING_GAP + RING_WIDTH;
-            let corners = style.corners.map(|radius| radius + reach);
+            let corners = corners.map(|radius| radius + reach);
             cx.stroke_rect(
                 node.rect.outset(reach),
                 corners,

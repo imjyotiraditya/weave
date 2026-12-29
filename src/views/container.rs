@@ -37,7 +37,7 @@ macro_rules! layout_container {
 }
 
 layout_container!(
-    /// Children side by side, left to right.
+    /// Children side by side, in reading direction.
     ///
     /// Children with a `weight` share the width left after the others are
     /// measured; `justify` places them along the row and `align` across it.

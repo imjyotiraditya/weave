@@ -270,12 +270,7 @@ impl Tree {
         let Some(node) = self.nodes.get_mut(id) else {
             return false;
         };
-        let scroll = if node.layout_dirty {
-            // The layout knows how far the content reaches.
-            node.scroll_point(along.max(0.0))
-        } else {
-            node.limit_scroll(along)
-        };
+        let scroll = node.limit_scroll(along);
         let moved = assign(&mut node.scroll, scroll);
         // Even if it did not move: `along` may be out of range.
         self.report_scroll(id);
@@ -332,13 +327,8 @@ pub(crate) fn report_scrolling() {
     for id in with_tree(|t| std::mem::take(&mut t.scrolled)) {
         let report = with_tree(|t| {
             let node = t.nodes.get(id)?;
-            let view = Point::new(node.size.width, node.size.height);
             let handler = node.on_scroll.clone()?;
-            Some((
-                handler,
-                node.along_scroll(node.scroll),
-                node.along_scroll(view),
-            ))
+            Some((handler, node.scrolled(), node.scroll_length(node.size)))
         });
         if let Some((handler, offset, view)) = report {
             handler(offset, view);

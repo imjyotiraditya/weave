@@ -50,6 +50,9 @@ pub(crate) struct Node {
     pub layout_dirty: bool,
     /// Re-measured since the last placement, so descendants must be placed again.
     pub needs_place: bool,
+    /// Its children were laid out from right to left.
+    pub mirrored: bool,
+    /// How far the children are moved to the left and up.
     pub scroll: Point,
     pub pressed: bool,
     pub hovered: bool,
@@ -87,6 +90,7 @@ impl Node {
             cache: None,
             layout_dirty: true,
             needs_place: true,
+            mirrored: false,
             scroll: Point::ZERO,
             pressed: false,
             hovered: false,
@@ -127,26 +131,46 @@ impl Node {
         self.style.layout == Layout::Row
     }
 
-    /// `along` the scrolling axis.
-    pub fn scroll_point(&self, along: f32) -> Point {
-        if self.scrolls_sideways() {
-            Point::new(along, 0.0)
-        } else {
-            Point::new(0.0, along)
+    /// The scrolling that has the content start at `along`.
+    fn scroll_point(&self, along: f32) -> Point {
+        match (self.scrolls_sideways(), self.mirrored) {
+            (true, false) => Point::new(along, 0.0),
+            (true, true) => Point::new(-along, 0.0),
+            (false, _) => Point::new(0.0, along),
         }
     }
 
-    /// The part of `p` along the scrolling axis.
+    /// How far `p` leads towards the end of the content.
     pub fn along_scroll(&self, p: Point) -> f32 {
-        if self.scrolls_sideways() { p.x } else { p.y }
+        match (self.scrolls_sideways(), self.mirrored) {
+            (true, false) => p.x,
+            (true, true) => -p.x,
+            (false, _) => p.y,
+        }
     }
 
-    /// The offset nearest to `along` that shows only content.
+    /// The length of `size` along the scrolling axis.
+    pub fn scroll_length(&self, size: Size) -> f32 {
+        if self.scrolls_sideways() {
+            size.width
+        } else {
+            size.height
+        }
+    }
+
+    /// Where the content starts.
+    pub fn scrolled(&self) -> f32 {
+        self.along_scroll(self.scroll)
+    }
+
+    /// The scrolling closest to `along` that shows only content.
     pub fn limit_scroll(&self, along: f32) -> Point {
-        let room = Point::new(
-            self.content_size.width - self.size.width,
-            self.content_size.height - self.size.height,
-        );
-        self.scroll_point(along.min(self.along_scroll(room)).max(0.0))
+        // The layout knows how far the content reaches.
+        let room = if self.layout_dirty {
+            f32::INFINITY
+        } else {
+            self.scroll_length(self.content_size) - self.scroll_length(self.size)
+        };
+        self.scroll_point(along.min(room).max(0.0))
     }
 }

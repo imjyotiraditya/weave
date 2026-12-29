@@ -267,7 +267,11 @@ impl Input {
             };
             if let Some(s) = nearest_scroller(t, target) {
                 // A plain wheel also moves what only scrolls sideways.
-                let x = if by.x == 0.0 { by.y } else { by.x };
+                let x = match by.x {
+                    0.0 if t.nodes[s].mirrored => -by.y,
+                    0.0 => by.y,
+                    x => x,
+                };
                 scroll_by(t, s, Point::ZERO - Point::new(x, by.y));
             }
         });

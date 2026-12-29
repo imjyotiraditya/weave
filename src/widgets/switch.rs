@@ -67,6 +67,7 @@ impl Element for SwitchElement {
     fn paint(&self, cx: &mut PaintContext<'_>) {
         let t = ease_out(self.progress);
         let highlight = cx.highlight_opacity();
+        let mirrored = cx.theme().right_to_left;
         let pressed = cx.is_pressed();
         let (track, knob_color, k) = {
             let theme = cx.theme();
@@ -87,7 +88,7 @@ impl Element for SwitchElement {
         let width = k.knob + if pressed { k.knob_stretch } else { 0.0 };
         let travel = rect.width() - 2.0 * INSET - width;
         let knob = Rect::new(
-            rect.x() + INSET + travel * t,
+            rect.x() + INSET + travel * if mirrored { 1.0 - t } else { t },
             rect.center().y - k.knob / 2.0,
             width,
             k.knob,
