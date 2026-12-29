@@ -1,0 +1,149 @@
+# Whiplash
+
+A small declarative GUI toolkit for Rust, for desktops and embedded Linux.
+
+The interface is built once, as a tree of views. When a value changes, only the
+properties that read it are updated, and only the pixels that differ are drawn
+again. While nothing changes, nothing runs.
+
+```rust
+use whiplash::prelude::*;
+
+fn main() -> Result<(), whiplash::Error> {
+    register_font("Inter", FontWeight::REGULAR, include_bytes!("Inter-Regular.ttf"))?;
+    set_theme(Theme::default().font_family("Inter"));
+
+    App::new("Counter").size(480.0, 320.0).run(|| {
+        let count = signal(0);
+        view! {
+            Column(padding: 24, gap: 16) {
+                Text("Pressed {count} times", style: TextRole::Headline)
+                Row(gap: 8) {
+                    Button("Press", on_click: move || count.update(|c| *c += 1))
+                    Button("Reset", kind: ButtonKind::Secondary, on_click: move || count.set(0))
+                }
+            }
+        }
+    })
+}
+```
+
+Whiplash bundles no fonts, so register the ones your theme uses.
+
+## Writing views
+
+A view has its properties in parentheses, by name, and its children in braces.
+`if`, `match` and `for` work as in Rust, and follow the signals they read:
+
+```rust
+#[component]
+fn Heating(on: Signal<bool>, target: Signal<f32>, #[default(12)] spacing: f32) -> impl View {
+    view! {
+        Column(gap: spacing) {
+            Row(gap: spacing, align: Align::Center) {
+                Text("Heating", weight: 1)
+                Switch(on)
+            }
+            if on.get() {
+                Text("{16.0 + target.get() * 12.0:.0} °C", style: TextRole::Title)
+                Slider(target)
+            } else {
+                Text("Off")
+            }
+        }
+    }
+}
+```
+
+A component is used like any other view, as `Heating(on: on, target: level)`, and
+also takes the properties that all views share, such as `padding`.
+
+A property takes a value, a `Signal` or a closure, and the last two keep it up
+to date. Other threads write to a signal through its `sender()`. The pages of
+`view!` and `component` in the documentation describe the whole syntax.
+
+| | |
+|---|---|
+| Layout | `Row`, `Column`, `Stack`, `Scroll`, `List`, `Spacer` |
+| Content | `Text`, `Image`, `Icon`, `Canvas` |
+| Controls | `Button`, `IconButton`, `Switch`, `Slider`, `Segmented`, `Chip`, `Card`, `Divider` |
+| Time | `ticker`, `transition`, `timer`, `Signal::stale_after` |
+
+`cargo run --release --example gallery` shows the widgets.
+
+## Platforms
+
+Windows, and Linux on Wayland or X11. Rust 1.95 or later.
+
+There are two renderers. OpenGL needs version 2.1 or OpenGL ES 2.0 and later.
+The software renderer needs no GPU and loads no graphics driver, which saves
+most of the memory a window takes; it suits small screens and screens that
+change in few places. If both are built in, choose with
+`App::renderer(Renderer::Software)`.
+
+A device usually needs one renderer and one window system:
+`default-features = false, features = ["software", "wayland"]`.
+
+| Feature | Adds |
+|---|---|
+| `opengl`, `software` | The renderers; `software` is off by default |
+| `wayland`, `x11` | The window systems to support on Linux |
+| `window-frame` | A title bar where a Wayland compositor draws none |
+| `jpeg`, `svg`, `webp` | Image formats besides PNG |
+| `testing` | `TestWindow`, which runs a view without a window or a GPU |
+
+## Benchmarks
+
+The same screens in whiplash and in Slint 1.19.1, each redrawn 60 times a second.
+Medians of 10 runs on a laptop with a Ryzen 9 8945HS and its Radeon 780M,
+Windows 11 and Rust 1.99.1. An embedded board will give other numbers.
+
+Without a GPU, drawn by the processor:
+
+| | whiplash | Slint |
+|---|---|---|
+| CPU per update, a changing number | **275 µs** | 455 µs |
+| CPU per update, a moving gauge | **430 µs** | 2974 µs |
+| CPU per update, a scrolling list of 1,000 rows | **729 µs** | 967 µs |
+| CPU per update, the whole screen | **1233 µs** | 1331 µs |
+| Peak memory, the list | **13 MB** | 14 MB |
+| Program size | **3.3 MB** | 12.9 MB |
+| Crates | **57** | 238 |
+| Clean build | **43 s** | 97 s |
+
+With OpenGL:
+
+| | whiplash | Slint, FemtoVG | Slint, Skia |
+|---|---|---|---|
+| CPU per update, a changing number | **802 µs** | 1642 µs | 1501 µs |
+| CPU per update, a moving gauge | **898 µs** | 1136 µs | 1460 µs |
+| CPU per update, a scrolling list | **857 µs** | 1416 µs | 1372 µs |
+| CPU per update, the whole screen | **1108 µs** | 1906 µs | 1424 µs |
+| GPU per update, a changing number | 410 µs | 460 µs | **393 µs** |
+| GPU per update, a moving gauge | 440 µs | **360 µs** | 373 µs |
+| GPU per update, a scrolling list | 344 µs | 388 µs | **341 µs** |
+| GPU per update, the whole screen | 425 µs | 458 µs | **411 µs** |
+| Peak memory, the list | 192 MB | 169 MB | **167 MB** |
+| First frame | **415 ms** | 645 ms | 478 ms |
+| Program size | **3.3 MB** | 12.6 MB | 21.5 MB |
+| Crates | **62** | 245 | 270 |
+| Clean build | **48 s** | 101 s | 118 s |
+
+While nothing changes, all of them use 0.4 to 0.5 % of one core, measuring
+included. Most runs are within 10 to 50 % of each other and a few are further
+off, so small differences mean little. Skia with partial rendering measured much
+the same as without it.
+Most of the memory with OpenGL is the driver's. Part of whiplash's GPU time is a
+copy of the window that it needs where the system does not tell the age of the
+back buffer, as here.
+
+## Known limits
+
+- One window per process.
+- No text input, keyboard focus or accessibility tree.
+- No complex scripts or right-to-left text.
+- Needs a window system; it does not draw to a display directly.
+
+## Licence
+
+MIT or Apache-2.0, at your option.

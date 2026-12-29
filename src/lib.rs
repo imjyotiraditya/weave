@@ -1,4 +1,61 @@
 //! Whiplash is a declarative GUI toolkit for Rust.
+//!
+//! Interfaces are written as a tree of views with named properties:
+//!
+//! ```no_run
+//! use whiplash::prelude::*;
+//!
+//! fn main() -> Result<(), whiplash::Error> {
+//!     App::new("Thermostat").size(480.0, 320.0).run(|| {
+//!         let target = signal(0.5_f32);
+//!         let heating = signal(true);
+//!         view! {
+//!             Column(padding: 24, gap: 16) {
+//!                 Text("{16.0 + target.get() * 12.0:.0} °C", style: TextRole::Display)
+//!                 Slider(target)
+//!                 Row(gap: 12, align: Align::Center) {
+//!                     Text("Heating", weight: 1)
+//!                     Switch(heating)
+//!                 }
+//!             }
+//!         }
+//!     })
+//! }
+//! ```
+//!
+//! # Writing views
+//!
+//! [`view!`] writes a tree: the properties of a view in parentheses, by name,
+//! and its children in braces. [`component`](macro@component) makes a function a
+//! view with properties of its own. Both describe their syntax in full.
+//!
+//! ```
+//! use whiplash::prelude::*;
+//!
+//! #[component]
+//! fn Heating(on: Signal<bool>) -> impl View {
+//!     view! {
+//!         Row(gap: 12, align: Align::Center) {
+//!             Text("Heating", style: TextRole::Title, weight: 1)
+//!             Switch(on)
+//!         }
+//!     }
+//! }
+//! ```
+//!
+//! The properties all views share are the methods of [`Styled`], and those of
+//! one widget are the methods on its own page.
+//!
+//! To draw freely use a [`Canvas`], and for a node with its own size
+//! implement [`Element`].
+//!
+//! # How updates work
+//!
+//! The tree is built once. A property given a closure re-evaluates it only
+//! when a [`Signal`] it read changes, and updates only its own node. A
+//! changed node invalidates either its paint or its layout; the next frame
+//! re-measures and redraws just the invalidated nodes, and repaints just the
+//! pixels that differ. While nothing changes there are no frames at all.
 
 // The macros name this crate, and it uses them itself.
 extern crate self as whiplash;
@@ -54,8 +111,114 @@ pub use widgets::{
 };
 pub use winit::keyboard::{Key, NamedKey};
 
+/// Makes a function a component: a view with properties of its own.
+///
+/// ```
+/// use whiplash::prelude::*;
+///
+/// /// A heading with something below it.
+/// #[component]
+/// fn Section(
+///     /// Shown above the content.
+///     title: Prop<String>,
+///     #[default(16)] spacing: f32,
+///     children: Children,
+/// ) -> impl View {
+///     view! {
+///         Column(gap: spacing) {
+///             Text(title, style: TextRole::Title)
+///             (children)
+///         }
+///     }
+/// }
+///
+/// let trips = signal(12);
+/// view! {
+///     Section(title: "{trips} trips", padding: 24) {
+///         Text("Since March")
+///     }
+/// };
+/// ```
+///
+/// The function is an ordinary one that runs once for each use. Its parameters
+/// are the properties:
+///
+/// - A property has to be given, or the component is not a view and does not
+///   compile. One with `#[default(value)]` may be left out.
+/// - `Prop<T>` takes a value, a signal or a closure, as the properties of the
+///   widgets do. Pass it on, or read it with [`Prop::get`] where that is
+///   followed, such as in a closure.
+/// - Any other type takes a value of that type. A `String` also takes `&str`,
+///   and an `f32` a whole number.
+/// - `impl Trait` works as usual, for example `on_done: impl Fn() + 'static`.
+/// - `children: Children` takes the views in braces. `(children)` places them.
+///
+/// Every component also has the properties that all views share, the methods of
+/// [`Styled`]. They apply to the view that the function returns.
 pub use whiplash_macros::component;
 
+/// Writes a tree of views.
+///
+/// ```
+/// use whiplash::prelude::*;
+///
+/// fn volume_panel(volume: Signal<f32>, outputs: Signal<Vec<String>>) -> impl View {
+///     view! {
+///         Column(gap: 16, padding: 24) {
+///             Text("Volume {volume.get() * 100.0:.0} %", style: TextRole::Title)
+///             Slider(volume)
+///             if volume.get() == 0.0 {
+///                 Text("Muted", color: Color::hex(0xb3261e))
+///             }
+///             for name in outputs.get() {
+///                 Text("{name}")
+///             }
+///             Button("Reset", on_click: move || volume.set(0.5))
+///         }
+///     }
+/// }
+/// ```
+///
+/// # Syntax
+///
+/// ```text
+/// views     = view*
+/// view      = element | if | for | match | let | "(" expression ")"
+/// element   = path [ "(" arguments ")" ] [ "{" views "}" ]    one of the two at least
+/// arguments = value, ... name ":" value, ...                  separated by commas
+/// value     = expression | text
+/// if        = "if" condition "{" views "}" [ "else" ( if | "{" views "}" ) ]
+/// for       = "for" pattern "in" expression "{" views "}"
+/// match     = "match" expression "{" arm* "}"
+/// arm       = pattern [ "if" expression ] "=>" ( view | "{" views "}" ) [ "," ]
+/// ```
+///
+/// **Elements.** `Name(value, property: value) { children }` is a widget or a
+/// [`macro@component`]. Values without a name come first; they are what the `new`
+/// function of a widget takes, such as the label of a button. A property is a
+/// method with one value: those of the widget, and those of [`Styled`], which
+/// all views share.
+///
+/// **Values.** A property takes a value, a [`Signal`] or a closure. The last two
+/// keep it up to date: `enabled: move || count.get() > 0`.
+///
+/// **Text.** A string literal can contain values in braces, each with a format
+/// as in [`format!`]: `"{speed} km/h"`, `"{level.get() * 100.0:.0} %"`. The text
+/// follows the signals in it. Values given by name alone are cloned. `{{` and
+/// `}}` are braces.
+///
+/// **Conditions.** `if` and `else` show one of two groups of views and change
+/// between them when the condition does. `if let` and `match` build their views
+/// again whenever a signal read by their expression changes. A group that is
+/// not shown does not exist, and neither does its state.
+///
+/// **Repetition.** `for` builds its views for each item, and all of them again
+/// when a signal read by the expression changes. For many rows use a [`List`].
+///
+/// **Anything else.** `(expression)` places any [`View`], and `let` names a value
+/// for the views after it.
+///
+/// Several views without a parent make a [`Fragment`].
 pub use whiplash_macros::view;
 
 /// Everything needed to write views.

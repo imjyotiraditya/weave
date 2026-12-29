@@ -8,6 +8,9 @@ edition = "2024"
 rust-version = "1.95"
 description = "A small declarative GUI toolkit for desktops and embedded Linux"
 license = "MIT OR Apache-2.0"
+readme = "README.md"
+keywords = ["gui", "ui", "reactive", "declarative", "widgets"]
+categories = ["gui", "embedded"]
 exclude = [".github"]
 
 [dependencies]
