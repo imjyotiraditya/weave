@@ -35,7 +35,13 @@ pub use theme::{
 pub use tree::NodeId;
 pub use tree::element::Element;
 pub use tree::style::{Align, Border, Justify, Layout, Length, Style};
-pub use views::{Container, IntoProp, Prop, Styled, View};
+#[doc(hidden)]
+pub use views::component;
+pub use views::component::Children;
+pub use views::{
+    Canvas, Column, Container, Custom, Fragment, Image, IntoProp, Prop, Row, Spacer, Stack, Styled,
+    Text, View,
+};
 
 pub use whiplash_macros::component;
 

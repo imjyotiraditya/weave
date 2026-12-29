@@ -2,11 +2,25 @@
 //! layout, scrolling, text, images, free drawing, and conditional and repeated
 //! content. The themed widgets are built from these.
 
+mod canvas;
+pub mod component;
+mod container;
+mod custom;
+mod image;
 mod prop;
 mod styled;
+mod text;
 
+pub use canvas::Canvas;
+pub use container::{Column, Fragment, Row, Spacer, Stack};
+pub use custom::Custom;
+pub use image::Image;
 pub use prop::{IntoProp, Prop};
 pub use styled::Styled;
+pub use text::Text;
+
+pub(crate) use container::container;
+pub(crate) use image::ImageElement;
 
 use crate::tree::{NodeId, with_tree};
 
