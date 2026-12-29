@@ -71,12 +71,15 @@ to date. Other threads write to a signal through its `sender()`. The pages of
 | Time | `ticker`, `transition`, `timer`, `Signal::stale_after` |
 
 `cargo run --release --example gallery` shows the widgets, and `languages` an
-interface that changes its language while it runs. All of them work with
-the keyboard: Tab moves the focus. `enabled`, `focus` and `on_key` are properties
-of every view. `Theme::right_to_left` mirrors the interface for languages written
-that way. With the feature `accessibility` screen readers can read and use it;
-`description` names what has no text, such as an icon. On Wayland a keyboard on the screen can type, through version 1 or
-3 of the text input protocol.
+interface that changes its language while it runs.
+
+All widgets work with the keyboard: Tab moves the focus. `enabled`, `focus` and
+`on_key` are properties of every view. On Wayland a keyboard on the screen can
+type, through version 1 or 3 of the text input protocol.
+
+`Theme::right_to_left` mirrors the interface for languages written that way. With
+the feature `accessibility` screen readers can read and use it; `description`
+names what has no text, such as an icon.
 
 ## Platforms
 
