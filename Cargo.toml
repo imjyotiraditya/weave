@@ -21,6 +21,7 @@ raw-window-handle = { version = "0.6", optional = true }
 resvg = { version = "0.50", optional = true, default-features = false }
 skrifa = { version = "0.49", default-features = false, features = ["std"] }
 slotmap = "1"
+softbuffer = { version = "0.4.8", optional = true, default-features = false }
 unicode-linebreak = "0.1.5"
 whiplash-macros = { version = "0.1.0", path = "macros" }
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
@@ -28,10 +29,12 @@ zeno = "0.3.3"
 
 [features]
 default = ["jpeg", "opengl", "svg", "webp", "wayland", "window-frame", "x11"]
+# What draws the window, at least one of them; see `whiplash::Renderer`.
 opengl = ["dep:bytemuck", "dep:glow", "dep:glutin", "dep:glutin-winit", "dep:raw-window-handle"]
+software = ["dep:softbuffer"]
 # Window systems on Linux; a device image usually needs only one.
-wayland = ["glutin-winit?/wayland", "winit/wayland", "winit/wayland-dlopen"]
-x11 = ["glutin-winit?/glx", "winit/x11"]
+wayland = ["glutin-winit?/wayland", "softbuffer?/wayland-dlopen", "softbuffer?/wayland", "winit/wayland", "winit/wayland-dlopen"]
+x11 = ["glutin-winit?/glx", "softbuffer?/x11-dlopen", "softbuffer?/x11", "winit/x11"]
 # Title bar and borders where a Wayland compositor draws none.
 window-frame = ["wayland", "winit/wayland-csd-adwaita"]
 # Image formats besides PNG.

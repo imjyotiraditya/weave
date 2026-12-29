@@ -1,0 +1,189 @@
+//! Triangles with colours and a texture.
+//!
+//! Positions are rounded to 1/256 of a pixel and everything after that is
+//! computed in whole numbers, relative to the triangle. So triangles that share
+//! an edge never share or miss a pixel.
+
+mod cover;
+mod fan;
+mod shade;
+
+use std::ops::Range;
+
+use self::cover::cover;
+use self::shade::{Shade, Slope};
+use super::Target;
+use super::color::{RGB, fill_row, multiply, over, pack};
+use super::texture::Texture;
+use crate::geometry::Point;
+use crate::graphics::batch::{Batches, Draw};
+use crate::graphics::mesh::Vertex;
+
+pub use self::fan::is_convex;
+
+/// Fractional bits of a position.
+const POINT: i64 = 8;
+const CENTRE: i64 = 1 << (POINT - 1);
+/// Fractional bits of a colour or texture position between two corners.
+pub const SHARE: i64 = 16;
+pub const HALF: i64 = 1 << (SHARE - 1);
+
+/// A position in 1/256 of a pixel.
+type Spot = [i64; 2];
+
+/// Its memory is kept from frame to frame.
+#[derive(Default)]
+pub struct Triangles {
+    fan: Vec<u16>,
+    outline: Vec<Spot>,
+    rows: Vec<Range<i64>>,
+}
+
+impl Triangles {
+    pub fn draw(
+        &mut self,
+        batches: &Batches,
+        draw: &Draw,
+        texture: &Texture,
+        target: &mut Target<'_>,
+    ) {
+        let mut brush = Brush {
+            texture,
+            clip: target.clip(draw.clip),
+            rows: &mut self.rows,
+        };
+        let vertices = &batches.vertices[draw.base..];
+        let scale = target.scale;
+        let place = |&i: &u16| spot(vertices[usize::from(i)].pos, scale);
+        let (mut triangles, _) = batches.indices[draw.indices.clone()].as_chunks::<3>();
+        while let Some((&first, rest)) = triangles.split_first() {
+            let corners = first.map(|i| vertices[usize::from(i)]);
+            triangles = rest;
+            let Some(color) = brush.solid(&corners) else {
+                brush.blend(&corners, target);
+                continue;
+            };
+            // Convex shapes come as a fan of triangles, often very thin ones.
+            let same = |i: u16| vertices[usize::from(i)].color == corners[0].color;
+            let count = fan::collect(first, rest, same, &mut self.fan);
+            self.outline.clear();
+            self.outline.extend(self.fan.iter().map(place));
+            triangles = &rest[count..];
+            if count > 0 && is_convex(&self.outline) {
+                brush.fill(&self.outline, color, target);
+            } else {
+                for triangle in std::iter::once(&first).chain(&rest[..count]) {
+                    brush.fill(&triangle.each_ref().map(place), color, target);
+                }
+            }
+        }
+    }
+}
+
+/// `f64::round`, which is a slow call on processors without an instruction
+/// for it.
+fn nearest(v: f64) -> i64 {
+    (v + 0.5_f64.copysign(v)) as i64
+}
+
+pub fn spot(at: Point, scale: f32) -> Spot {
+    // Far outside any window, and small enough to multiply.
+    const FAR: f32 = 1.0e5;
+    let place = |v: f32| nearest(((v * scale).clamp(-FAR, FAR) * (1 << POINT) as f32).into());
+    [place(at.x), place(at.y)]
+}
+
+/// Twice the area of a triangle; negative if it goes around the other way.
+fn area([a, b, c]: [Spot; 3]) -> i64 {
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+}
+
+/// What the triangles of one call are drawn with.
+struct Brush<'a> {
+    texture: &'a Texture,
+    clip: [i64; 4],
+    rows: &'a mut Vec<Range<i64>>,
+}
+
+impl Brush<'_> {
+    /// The texture's colour if all corners are at the same point of it, as in
+    /// shapes that have none.
+    fn texel(&self, [a, b, c]: &[Vertex; 3]) -> Option<u32> {
+        let place = |i: usize| self.texture.place(a.uv, i) as usize;
+        (a.uv == b.uv && b.uv == c.uv).then(|| self.texture.pixel(place(0), place(1)))
+    }
+
+    /// The colour of a triangle that has only one.
+    fn solid(&self, corners: &[Vertex; 3]) -> Option<u32> {
+        let [a, b, c] = corners;
+        let texel = self.texel(corners)?;
+        (a.color == b.color && b.color == c.color).then(|| multiply(pack(a.color), texel))
+    }
+
+    /// Fills a convex shape with one colour.
+    fn fill(&mut self, outline: &[Spot], color: u32, target: &mut Target<'_>) {
+        if color != 0 {
+            for (y, row) in cover(outline, self.clip, self.rows) {
+                fill_row(target.row(y, &row), color);
+            }
+        }
+    }
+
+    /// Draws a triangle whose colour differs from pixel to pixel.
+    fn blend(&mut self, corners: &[Vertex; 3], target: &mut Target<'_>) {
+        let spots = corners.each_ref().map(|v| spot(v.pos, target.scale));
+        if area(spots) == 0 {
+            return;
+        }
+        let texel = self.texel(corners);
+        let rows = cover(&spots, self.clip, self.rows);
+        if rows.len() == 0 {
+            return;
+        }
+        let shade = Shade::new(corners, &spots);
+        if let Some(texel) = texel {
+            for (y, row) in rows {
+                if shade.is_level() {
+                    let color = multiply(shade.at(row.start, y), texel);
+                    fill_row(target.row(y, &row), color);
+                    continue;
+                }
+                for (under, x) in target.row(y, &row).iter_mut().zip(row) {
+                    *under = over(*under, multiply(shade.at(x, y), texel));
+                }
+            }
+            return;
+        }
+        let texture = self.texture;
+        let [u, v] = [0, 1].map(|i| {
+            let places = corners.each_ref().map(|v| texture.place(v.uv, i));
+            Slope::new(&spots, places)
+        });
+        // Most images are drawn at their own size.
+        let straight = u.along_x == 1 << SHARE && v.along_x == 0;
+        for (y, row) in rows {
+            let pixels = target.row(y, &row);
+            let same_size = straight
+                .then(|| texture.row(u.at(row.start, y), v.at(row.start, y), pixels.len()))
+                .flatten();
+            if let Some(texels) = same_size {
+                if texture.opaque && matches!(shade, Shade::One(u32::MAX)) {
+                    for (under, texel) in pixels.iter_mut().zip(texels) {
+                        *under = texel & RGB;
+                    }
+                    continue;
+                }
+                for ((under, &texel), x) in pixels.iter_mut().zip(texels).zip(row) {
+                    if texel != 0 {
+                        *under = over(*under, multiply(shade.at(x, y), texel));
+                    }
+                }
+                continue;
+            }
+            for (under, x) in pixels.iter_mut().zip(row) {
+                let texel = texture.sample(u.at(x, y), v.at(x, y));
+                *under = over(*under, multiply(shade.at(x, y), texel));
+            }
+        }
+    }
+}

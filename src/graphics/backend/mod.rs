@@ -15,9 +15,11 @@ use crate::error::{Error, ErrorKind};
 
 #[cfg(feature = "opengl")]
 mod opengl;
+#[cfg(feature = "software")]
+mod software;
 
-#[cfg(not(feature = "opengl"))]
-compile_error!("whiplash needs the feature `opengl` to draw");
+#[cfg(not(any(feature = "opengl", feature = "software")))]
+compile_error!("whiplash needs one of the features `opengl` and `software` to draw");
 
 /// What draws the window; see [`App::renderer`](crate::App::renderer).
 ///
@@ -29,6 +31,11 @@ pub enum Renderer {
     #[cfg(feature = "opengl")]
     #[default]
     OpenGl,
+    /// The processor. Loads no graphics driver, which saves most of the memory
+    /// a window takes. Large areas that change in every frame cost more.
+    #[cfg(feature = "software")]
+    #[cfg_attr(not(feature = "opengl"), default)]
+    Software,
 }
 
 /// How a frame ended.
@@ -85,6 +92,8 @@ pub(crate) fn open(
     match app.renderer {
         #[cfg(feature = "opengl")]
         Renderer::OpenGl => opengl::open(event_loop, attributes, app.vsync),
+        #[cfg(feature = "software")]
+        Renderer::Software => software::open(event_loop, attributes),
     }
 }
 

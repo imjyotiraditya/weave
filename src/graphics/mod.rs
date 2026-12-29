@@ -9,6 +9,8 @@ pub mod batch;
 pub mod image;
 pub mod mesh;
 pub mod paint;
+#[cfg(feature = "software")]
+pub mod raster;
 pub mod region;
 pub mod scene;
 mod shape;
