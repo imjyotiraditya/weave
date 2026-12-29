@@ -10,6 +10,8 @@ mod error;
 mod geometry;
 mod graphics;
 mod reactive;
+#[cfg(feature = "testing")]
+pub mod testing;
 mod text;
 mod theme;
 mod tree;

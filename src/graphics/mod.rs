@@ -9,7 +9,7 @@ pub mod batch;
 pub mod image;
 pub mod mesh;
 pub mod paint;
-#[cfg(feature = "software")]
+#[cfg(any(feature = "software", feature = "testing"))]
 pub mod raster;
 pub mod region;
 pub mod scene;

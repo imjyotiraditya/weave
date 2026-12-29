@@ -22,12 +22,12 @@ pub(crate) enum Command {
     Draw(Draw),
     /// Only for a backend that draws boxes and text by itself.
     #[cfg_attr(
-        not(feature = "software"),
+        not(any(feature = "software", feature = "testing")),
         expect(dead_code, reason = "OpenGL gets boxes as triangles")
     )]
     Box(Rect, RoundBox),
     #[cfg_attr(
-        not(feature = "software"),
+        not(any(feature = "software", feature = "testing")),
         expect(dead_code, reason = "OpenGL gets text as triangles")
     )]
     Text {

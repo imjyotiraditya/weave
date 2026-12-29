@@ -20,6 +20,9 @@ use crate::reactive::sender;
 use crate::tree::with_tree;
 use crate::views::View;
 
+#[cfg(feature = "testing")]
+pub(crate) use self::frame::advance;
+
 thread_local! {
     static QUIT: Cell<bool> = const { Cell::new(false) };
     static CAPTURE: RefCell<Option<PathBuf>> = const { RefCell::new(None) };

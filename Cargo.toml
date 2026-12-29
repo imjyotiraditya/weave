@@ -41,6 +41,8 @@ window-frame = ["wayland", "winit/wayland-csd-adwaita"]
 jpeg = ["image/jpeg"]
 svg = ["dep:resvg"]
 webp = ["image/webp"]
+# Runs an interface without a window or a GPU; see `whiplash::testing`.
+testing = []
 
 [dev-dependencies]
 epaint_default_fonts = "0.38"
