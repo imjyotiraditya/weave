@@ -14,6 +14,7 @@ mod text;
 mod theme;
 mod tree;
 mod views;
+mod widgets;
 
 pub use app::input::{PointerEvent, PointerPhase};
 pub use app::{App, quit, save_frame};
@@ -45,6 +46,7 @@ pub use views::{
     Canvas, Column, Container, Custom, For, Fragment, Image, IntoProp, List, Prop, Row, Scroll,
     Show, Spacer, Stack, Styled, Text, View,
 };
+pub use widgets::{Button, ButtonKind, Card, Divider, Icon, IconButton, VerticalDivider};
 pub use winit::keyboard::{Key, NamedKey};
 
 pub use whiplash_macros::component;
