@@ -24,6 +24,7 @@ pub use graphics::image::ImageSource;
 pub use graphics::mesh::Mesh;
 pub use graphics::paint::{Anchor, PaintContext};
 pub use reactive::sender::SignalSender;
+pub use reactive::ticker::{Ticker, ticker, transition, transition_with};
 pub use reactive::timer::{Timer, timer};
 pub use reactive::{Scope, Signal, batch, effect, on_cleanup, signal, untrack};
 pub use text::{Font, FontWeight, register_font};

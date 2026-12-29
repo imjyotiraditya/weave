@@ -17,6 +17,7 @@ mod runtime;
 mod scope;
 pub(crate) mod sender;
 mod signal;
+pub(crate) mod ticker;
 pub(crate) mod timer;
 
 use self::runtime::{EffectSlot, with_runtime};
