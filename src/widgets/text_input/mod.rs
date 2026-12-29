@@ -2,13 +2,15 @@
 
 mod field;
 
+pub(crate) use self::field::Field;
+
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use winit::keyboard::{Key, NamedKey};
 
-use self::field::{Field, LineMotion};
+use self::field::LineMotion;
 use crate::app::clipboard;
 use crate::app::input::{PointerEvent, PointerPhase};
 use crate::app::keyboard::{Compose, KeyEvent, Preedit};

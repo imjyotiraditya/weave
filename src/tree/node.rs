@@ -4,6 +4,8 @@ use std::rc::Rc;
 
 use super::NodeId;
 use super::element::Element;
+#[cfg(feature = "accessibility")]
+use super::meaning::Meaning;
 use super::style::{Layout, Style};
 use crate::app::input::PointerEvent;
 use crate::app::keyboard::{Compose, KeyEvent, TypingArea};
@@ -65,6 +67,8 @@ pub(crate) struct Node {
     pub focusable: bool,
     /// Text is typed into it. It takes the focus when it is pressed.
     pub typing: Option<Typing>,
+    #[cfg(feature = "accessibility")]
+    pub meaning: Option<Box<Meaning>>,
     /// Has the focus, and shows it.
     pub focus_ring: bool,
     /// Must be drawn again.
@@ -101,6 +105,8 @@ impl Node {
             on_focus: None,
             focusable: false,
             typing: None,
+            #[cfg(feature = "accessibility")]
+            meaning: None,
             focus_ring: false,
             paint_dirty: true,
             child_dirty: true,

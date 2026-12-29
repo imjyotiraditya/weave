@@ -19,16 +19,18 @@ use crate::views::{IntoProp, Prop, Styled, node_widget};
 const FALLBACK_WIDTH: f32 = 200.0;
 /// Height of the node, which is taller than the knob to make it easy to hit.
 const TOUCH_HEIGHT: f32 = 32.0;
-/// How far an arrow key moves the value.
-const KEY_STEP: f32 = 0.05;
-
-struct SliderElement {
+pub(crate) struct SliderElement {
     /// Position from 0.0 to 1.0.
-    value: f32,
+    pub value: f32,
     /// Colour of the filled part; the accent if not set.
     color: Option<Color>,
     /// Text shown on the knob for a value.
-    label: Option<fn(f32) -> String>,
+    pub label: Option<fn(f32) -> String>,
+}
+
+impl SliderElement {
+    /// How far an arrow key moves the value.
+    pub const STEP: f32 = 0.05;
 }
 
 impl Element for SliderElement {
@@ -138,18 +140,15 @@ impl Slider {
                 }
             })
             .on_key(move |event| {
+                const STEP: f32 = SliderElement::STEP;
                 let now = value.get_untracked();
-                let right = if theme().right_to_left {
-                    -KEY_STEP
-                } else {
-                    KEY_STEP
-                };
+                let right = if theme().right_to_left { -STEP } else { STEP };
                 let to = match event.key {
                     _ if !event.pressed => return false,
                     Key::Named(NamedKey::ArrowLeft) => now - right,
                     Key::Named(NamedKey::ArrowRight) => now + right,
-                    Key::Named(NamedKey::ArrowDown) => now - KEY_STEP,
-                    Key::Named(NamedKey::ArrowUp) => now + KEY_STEP,
+                    Key::Named(NamedKey::ArrowDown) => now - STEP,
+                    Key::Named(NamedKey::ArrowUp) => now + STEP,
                     Key::Named(NamedKey::Home) => 0.0,
                     Key::Named(NamedKey::End) => 1.0,
                     _ => return false,

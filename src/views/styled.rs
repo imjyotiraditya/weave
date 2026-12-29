@@ -9,7 +9,7 @@ use crate::color::Color;
 use crate::geometry::{Corners, Insets, Point};
 use crate::reactive::{Signal, effect};
 use crate::tree::style::{Align, Border, Justify, Layout, Length};
-use crate::tree::{Invalidate, NodeId, assign, bind, with_tree};
+use crate::tree::{Invalidate, NodeId, assign, bind, describe, with_tree};
 
 /// Runs `f` whenever the node gets the focus or loses it.
 pub(crate) fn on_focus(node: NodeId, f: impl Fn(bool) + 'static) {
@@ -111,6 +111,14 @@ pub trait Styled: Sized {
     /// The same width and height.
     fn size(self, value: impl IntoProp<Length> + Clone) -> Self {
         self.width(value.clone()).height(value)
+    }
+
+    /// What a screen reader says for the view. Views with a text of their own,
+    /// such as buttons, need none, but icons, switches, sliders and drawings do.
+    /// Used with the feature `accessibility`.
+    fn description(self, text: impl IntoProp<String>) -> Self {
+        let text = text.into_prop();
+        self.change(move |node| describe(node, text))
     }
 
     /// Runs `f` when the view is tapped.

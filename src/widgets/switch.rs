@@ -16,8 +16,8 @@ const ANIMATION: f32 = 0.18;
 /// Gap between the knob and the track's edge.
 const INSET: f32 = 3.0;
 
-struct SwitchElement {
-    checked: bool,
+pub(crate) struct SwitchElement {
+    pub checked: bool,
     /// Animation position, 0.0 (off) to 1.0 (on).
     progress: f32,
     started: bool,

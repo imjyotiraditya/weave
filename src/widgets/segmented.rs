@@ -4,10 +4,10 @@ use crate::geometry::Corners;
 use crate::reactive::Signal;
 use crate::theme::theme;
 use crate::tree::style::{Align, Justify, Length};
-use crate::tree::{NodeId, with_tree};
+use crate::tree::{NodeId, describe_selected, with_tree};
 use crate::view;
+use crate::views::{IntoProp, View, node_view};
 use crate::views::{Row, Text};
-use crate::views::{View, node_view};
 
 /// Equal buttons in a row, of which one is selected. It is bound to a signal
 /// holding the selected value and fills the width it is given.
@@ -56,7 +56,7 @@ fn segment<T: Copy + PartialEq + 'static>(
             (c.surface_sunken, c.text)
         }
     };
-    view! {
+    let button = view! {
         Row(
             weight: 1,
             height: || Length::Px(theme().components.button.height),
@@ -74,4 +74,8 @@ fn segment<T: Copy + PartialEq + 'static>(
             )
         }
     }
+    .node();
+    let is_selected = move || Some(selected.get() == value);
+    describe_selected(button, is_selected.into_prop());
+    button
 }

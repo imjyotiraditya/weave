@@ -5,8 +5,8 @@ use crate::geometry::Corners;
 use crate::graphics::image::ImageSource;
 use crate::reactive::{Signal, signal};
 use crate::theme::theme;
-use crate::tree::NodeId;
 use crate::tree::style::{Align, Border, Length};
+use crate::tree::{NodeId, describe_selected};
 use crate::view;
 use crate::views::Stack;
 use crate::views::{IntoProp, View, node_view};
@@ -58,8 +58,10 @@ impl IconButton {
                 Icon(icon, icon_size: icon_size, tint: move || colors().1)
             }
         };
+        let node = stack.node();
+        describe_selected(node, selected.into_prop());
         Self {
-            node: stack.node(),
+            node,
             kind,
             selected,
             icon_size,

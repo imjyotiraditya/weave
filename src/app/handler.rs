@@ -131,6 +131,8 @@ impl Handler {
             path => path,
         };
         screen.type_at(typing_area());
+        #[cfg(feature = "accessibility")]
+        screen.tell(&self.app.title);
         let background = self.app.background.unwrap_or(theme.colors.background);
         let damage = with_tree(|t| {
             t.frame_requested = !t.scrolled.is_empty();
@@ -270,6 +272,10 @@ impl ApplicationHandler<Wake> for Handler {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        #[cfg(feature = "accessibility")]
+        if let Some(screen) = &mut self.screen {
+            screen.accessibility.follow(&screen.window, &event);
+        }
         self.handle(event_loop, event);
         exit_if_asked(event_loop);
     }

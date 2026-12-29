@@ -59,6 +59,16 @@ impl Field {
         [before, &self.preedit.text, after].concat()
     }
 
+    /// The text as others may know it.
+    #[cfg(feature = "accessibility")]
+    pub fn told(&self) -> String {
+        if self.secret {
+            MASK.repeat(self.line.text.graphemes(true).count())
+        } else {
+            self.line.text.clone()
+        }
+    }
+
     /// The caret among the bytes of what is shown.
     fn shown_caret(&self) -> usize {
         self.line.caret + self.preedit.caret.min(self.preedit.text.len())

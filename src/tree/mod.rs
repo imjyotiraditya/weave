@@ -8,6 +8,7 @@ mod bind;
 pub(crate) mod element;
 mod focus;
 pub(crate) mod layout;
+mod meaning;
 pub(crate) mod node;
 pub(crate) mod style;
 
@@ -24,6 +25,7 @@ use crate::reactive::on_cleanup;
 
 pub(crate) use self::bind::{bind, bind_element};
 pub(crate) use self::focus::{apply_focus_request, focus};
+pub(crate) use self::meaning::{describe, describe_selected};
 pub(crate) use self::node::{Node, Typing};
 
 new_key_type! {

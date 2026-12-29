@@ -11,8 +11,8 @@ use crate::tree::{Invalidate, Tree, assign, bind_element};
 use crate::views::{IntoProp, node_widget};
 
 #[derive(Default)]
-struct TextElement {
-    text: String,
+pub(crate) struct TextElement {
+    pub text: String,
     style: TextStyle,
     color: Option<Color>,
     max_lines: Option<usize>,

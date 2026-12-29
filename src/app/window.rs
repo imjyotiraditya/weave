@@ -11,6 +11,8 @@ use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{Fullscreen, ImePurpose, Window, WindowAttributes};
 
+#[cfg(feature = "accessibility")]
+use crate::app::accessibility::Accessibility;
 use crate::app::keyboard::TypingArea;
 #[cfg(all(target_os = "linux", feature = "wayland"))]
 use crate::app::text_input_v1::TextInput;
@@ -36,6 +38,8 @@ const USUAL_RATE: f32 = 60.0;
 /// Dropped from top to bottom: the backend needs the window.
 pub(crate) struct Screen {
     backend: Box<dyn Backend>,
+    #[cfg(feature = "accessibility")]
+    pub accessibility: Accessibility,
     pub window: Rc<Window>,
     scene: Scene,
     batches: Batches,
@@ -64,7 +68,9 @@ fn attributes(event_loop: &ActiveEventLoop, app: &App) -> WindowAttributes {
     let mut attributes = Window::default_attributes()
         .with_title(&app.title)
         .with_resizable(app.resizable)
-        .with_active(app.focused);
+        .with_active(app.focused)
+        // Screen readers have to know the window before it shows.
+        .with_visible(cfg!(not(feature = "accessibility")));
     let monitor = event_loop.primary_monitor();
     let (width, height) = (app.size.width, app.size.height);
     attributes = match app.scale {
@@ -96,10 +102,16 @@ impl Screen {
     pub fn open(event_loop: &ActiveEventLoop, app: &App) -> Result<Self, Error> {
         let attributes = attributes(event_loop, app);
         let (window, backend) = backend::open(app, event_loop, attributes)?;
+        #[cfg(feature = "accessibility")]
+        let accessibility = Accessibility::new(event_loop, &window);
+        #[cfg(feature = "accessibility")]
+        window.set_visible(true);
         let mut screen = Self {
             scene: scene(&*backend),
             batches: Batches::new(backend.draws_shapes()),
             backend,
+            #[cfg(feature = "accessibility")]
+            accessibility,
             window,
             size: [1; 2],
             scale: 1.0,
@@ -251,6 +263,12 @@ impl Screen {
         if let Some(Some(text_input)) = self.text_input.get_mut() {
             text_input.forget();
         }
+    }
+
+    /// Tells screen readers what the window shows.
+    #[cfg(feature = "accessibility")]
+    pub fn tell(&mut self, title: &str) {
+        self.accessibility.update(title, self.scale);
     }
 
     /// Time between frames, unless waiting for the display sets the rate.

@@ -60,10 +60,11 @@ fn Counter() -> impl View {
             Row(gap: 8, align: Align::Center) {
                 IconButton(
                     REMOVE,
+                    description: "Remove one",
                     enabled: move || count.get() > 0,
                     on_click: move || count.update(|c| *c -= 1),
                 )
-                IconButton(ADD, on_click: move || count.update(|c| *c += 1))
+                IconButton(ADD, description: "Add one", on_click: move || count.update(|c| *c += 1))
             }
             Row(gap: 8) {
                 Button("Add ten", on_click: move || count.update(|c| *c += 10))
@@ -93,7 +94,7 @@ fn Controls() -> impl View {
                     color: || theme().colors.text_muted,
                 )
             }
-            Slider(level)
+            Slider(level, description: "Level")
             Scroll(layout: Layout::Row, gap: 8, width: Length::Fill) {
                 for (i, name) in MODES.into_iter().enumerate() {
                     Chip(name, selected: move || mode.get() == i, on_click: move || mode.set(i))
@@ -101,7 +102,7 @@ fn Controls() -> impl View {
             }
             Row(gap: 12, align: Align::Center) {
                 Text("Assist", weight: 1)
-                Switch(assist)
+                Switch(assist, description: "Assist")
             }
             if assist.get() {
                 Row(gap: 8, align: Align::Center) {

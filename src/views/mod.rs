@@ -27,6 +27,8 @@ pub use when::Show;
 
 pub(crate) use container::container;
 pub(crate) use image::ImageElement;
+#[cfg(feature = "accessibility")]
+pub(crate) use text::TextElement;
 
 use crate::tree::{NodeId, with_tree};
 

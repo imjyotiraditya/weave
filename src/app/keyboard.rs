@@ -56,6 +56,14 @@ impl KeyEvent {
         }
     }
 
+    #[cfg(feature = "accessibility")]
+    pub(crate) fn pressed(key: Key) -> Self {
+        Self {
+            key,
+            ..Self::composed(String::new())
+        }
+    }
+
     /// What it writes into a text, if anything.
     pub(crate) fn written(&self) -> Option<&str> {
         let m = self.modifiers;

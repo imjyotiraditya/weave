@@ -89,6 +89,15 @@ jobs:
               timeout 60 /usr/bin/time -f "$renderer, Wayland: %M KB at most" ./gallery-$renderer-wayland 2>&1 | tail -4
             test -s $renderer-wayland.png
           done
+      - name: Screen reader
+        run: |
+          sudo apt-get install -y at-spi2-core dbus-x11 python3-gi gir1.2-atspi-2.0
+          cargo build --release --no-default-features --features software,x11,accessibility --example gallery
+          xvfb-run -a dbus-run-session -- sh -c '
+            gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
+              --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<true>"
+            target/release/examples/gallery &
+            timeout 60 python3 .github/read_gallery.py'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

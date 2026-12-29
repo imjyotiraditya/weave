@@ -24,6 +24,9 @@ pub use slider::Slider;
 pub use switch::Switch;
 pub use text_input::TextInput;
 
+#[cfg(feature = "accessibility")]
+pub(crate) use {slider::SliderElement, switch::SwitchElement, text_input::Field};
+
 use crate::color::Color;
 use crate::theme::Theme;
 

@@ -72,7 +72,8 @@ to date. Other threads write to a signal through its `sender()`. The pages of
 `cargo run --release --example gallery` shows the widgets. All of them work with
 the keyboard: Tab moves the focus. `enabled`, `focus` and `on_key` are properties
 of every view. `Theme::right_to_left` mirrors the interface for languages written
-that way. On Wayland a keyboard on the screen can type, through version 1 or
+that way. With the feature `accessibility` screen readers can read and use it;
+`description` names what has no text, such as an icon. On Wayland a keyboard on the screen can type, through version 1 or
 3 of the text input protocol.
 
 ## Platforms
@@ -94,6 +95,7 @@ A device usually needs one renderer and one window system:
 | `wayland`, `x11` | The window systems to support on Linux |
 | `window-frame` | A title bar where a Wayland compositor draws none |
 | `clipboard` | Copying and pasting between applications |
+| `accessibility` | Support for screen readers, through AccessKit; off by default |
 | `jpeg`, `svg`, `webp` | Image formats besides PNG |
 | `testing` | `TestWindow`, which runs a view without a window or a GPU |
 
@@ -158,7 +160,7 @@ back buffer, as here.
 ## Known limits
 
 - One window per process.
-- No accessibility tree.
+- Screen readers get the content of a text field, but not where its caret is.
 - Needs a window system; it does not draw to a display directly.
 
 ## Licence

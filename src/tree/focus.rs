@@ -81,7 +81,7 @@ impl Tree {
     }
 
     /// Whether `id` and everything around it is enabled.
-    fn is_enabled(&self, id: NodeId) -> bool {
+    pub fn is_enabled(&self, id: NodeId) -> bool {
         let mut next = Some(id);
         while let Some(node) = next.and_then(|id| self.nodes.get(id)) {
             if !node.style.enabled {

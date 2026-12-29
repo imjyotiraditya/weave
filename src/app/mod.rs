@@ -1,5 +1,7 @@
 //! The application: one window and its event loop.
 
+#[cfg(feature = "accessibility")]
+mod accessibility;
 pub(crate) mod clipboard;
 mod frame;
 mod handler;

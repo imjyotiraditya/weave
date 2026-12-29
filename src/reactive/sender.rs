@@ -55,7 +55,10 @@ pub(crate) fn on_send(wake: impl Fn() + Send + 'static) {
 }
 
 /// Runs `f` on the UI thread, after everything that was sent before.
-#[cfg(all(target_os = "linux", feature = "wayland"))]
+#[cfg(any(
+    feature = "accessibility",
+    all(target_os = "linux", feature = "wayland")
+))]
 pub(crate) fn run_on_ui(f: impl FnOnce() + Send + 'static) {
     struct Once<F>(Mutex<Option<F>>);
 

@@ -5,7 +5,7 @@ use crate::graphics::image::ImageSource;
 use crate::reactive::{Signal, signal};
 use crate::theme::theme;
 use crate::tree::style::{Align, Border, Length};
-use crate::tree::{NodeId, with_tree};
+use crate::tree::{NodeId, describe_selected, with_tree};
 use crate::view;
 use crate::views::{Fragment, Row, Text};
 use crate::views::{IntoProp, View, node_view};
@@ -60,8 +60,10 @@ impl Chip {
                 )
             }
         };
+        let node = row.node();
+        describe_selected(node, (move || Some(selected.get())).into_prop());
         Self {
-            node: row.node(),
+            node,
             leading,
             selected,
         }
