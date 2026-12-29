@@ -24,7 +24,7 @@ use crate::reactive::on_cleanup;
 
 pub(crate) use self::bind::{bind, bind_element};
 pub(crate) use self::focus::{apply_focus_request, focus};
-pub(crate) use self::node::Node;
+pub(crate) use self::node::{Node, Typing};
 
 new_key_type! {
     /// Identifies a node in the tree.
@@ -224,6 +224,18 @@ impl Tree {
         if animating && !self.animating.contains(&id) {
             self.animating.push(id);
         }
+    }
+
+    /// The node's top left corner in the window.
+    pub fn screen_origin(&self, id: NodeId) -> Option<Point> {
+        let node = self.nodes.get(id)?;
+        let mut origin = node.rect.origin + node.style.translate;
+        let mut next = node.parent;
+        while let Some(parent) = next.and_then(|p| self.nodes.get(p)) {
+            origin = origin + parent.style.translate - parent.scroll;
+            next = parent.parent;
+        }
+        Some(origin)
     }
 
     /// The area the node and its descendants cover, before its own translation.

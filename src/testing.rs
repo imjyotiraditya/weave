@@ -19,9 +19,9 @@
 //! assert_eq!(window.frame(0.016).draw_calls, 0);
 //! ```
 
-use crate::app::advance;
 use crate::app::input::Input;
-use crate::app::keyboard::{KeyEvent, send_key};
+use crate::app::keyboard::{KeyEvent, Preedit, send_key, send_preedit};
+use crate::app::{advance, clipboard};
 use crate::geometry::{Point, Rect, Size};
 use crate::graphics::batch::Batches;
 use crate::graphics::image::Images;
@@ -76,6 +76,7 @@ impl TestWindow {
         let mut scene = Scene::new(Images::new(8192), false);
         text::set_scale(1.0);
         text::reset_atlas();
+        clipboard::connect_memory();
         scene.resize(Size::new(width as f32, height as f32), 1.0);
         let scope = Scope::root().child();
         let node = scope.run(root).node();
@@ -228,6 +229,21 @@ impl TestWindow {
         event.text.clear();
         batch(|| send_key(&event));
         used
+    }
+
+    /// Shows `text` as an input method does while it is being composed.
+    pub fn compose(&mut self, text: &str) {
+        let shown = Preedit {
+            text: text.to_owned(),
+            caret: text.len(),
+        };
+        batch(|| send_preedit(shown));
+    }
+
+    /// Writes `text` as an input method does once it is composed.
+    pub fn write(&mut self, text: &str) -> bool {
+        batch(|| send_preedit(Preedit::default()));
+        batch(|| send_key(&KeyEvent::composed(text.to_owned())))
     }
 
     fn take_textures(&mut self) -> usize {

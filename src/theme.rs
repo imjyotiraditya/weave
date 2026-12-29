@@ -284,6 +284,14 @@ pub struct SliderTokens {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct TextInputTokens {
+    pub height: f32,
+    pub padding_x: f32,
+    pub radius: f32,
+    pub text: TextStyle,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct CardTokens {
     pub radius: f32,
     pub padding: f32,
@@ -300,6 +308,7 @@ pub struct ComponentTokens {
     pub chip: ChipTokens,
     pub switch: SwitchTokens,
     pub slider: SliderTokens,
+    pub text_input: TextInputTokens,
     pub card: CardTokens,
 }
 
@@ -340,6 +349,12 @@ impl Default for ComponentTokens {
                 track_height: 6.0,
                 knob: 20.0,
                 knob_color: None,
+            },
+            text_input: TextInputTokens {
+                height: 44.0,
+                padding_x: 12.0,
+                radius: 12.0,
+                text: TextRole::Body.into(),
             },
             card: CardTokens {
                 radius: 20.0,

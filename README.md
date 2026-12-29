@@ -66,10 +66,12 @@ to date. Other threads write to a signal through its `sender()`. The pages of
 |---|---|
 | Layout | `Row`, `Column`, `Stack`, `Scroll`, `List`, `Spacer` |
 | Content | `Text`, `Image`, `Icon`, `Canvas` |
-| Controls | `Button`, `IconButton`, `Switch`, `Slider`, `Segmented`, `Chip`, `Card`, `Divider` |
+| Controls | `Button`, `IconButton`, `Switch`, `Slider`, `Segmented`, `Chip`, `TextInput`, `Card`, `Divider` |
 | Time | `ticker`, `transition`, `timer`, `Signal::stale_after` |
 
-`cargo run --release --example gallery` shows the widgets.
+`cargo run --release --example gallery` shows the widgets. All of them work with
+the keyboard: Tab moves the focus. `enabled`, `focus` and `on_key` are properties
+of every view.
 
 ## Platforms
 
@@ -89,6 +91,7 @@ A device usually needs one renderer and one window system:
 | `opengl`, `software` | The renderers; `software` is off by default |
 | `wayland`, `x11` | The window systems to support on Linux |
 | `window-frame` | A title bar where a Wayland compositor draws none |
+| `clipboard` | Copying and pasting between applications |
 | `jpeg`, `svg`, `webp` | Image formats besides PNG |
 | `testing` | `TestWindow`, which runs a view without a window or a GPU |
 
@@ -140,8 +143,9 @@ back buffer, as here.
 ## Known limits
 
 - One window per process.
-- No text input, keyboard focus or accessibility tree.
-- No complex scripts or right-to-left text.
+- Text is typed in single lines only.
+- No accessibility tree.
+- No right-to-left text.
 - Needs a window system; it does not draw to a display directly.
 
 ## Licence

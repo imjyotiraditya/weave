@@ -11,6 +11,7 @@ mod icon_button;
 mod segmented;
 mod slider;
 mod switch;
+mod text_input;
 
 pub use button::{Button, ButtonKind};
 pub use card::Card;
@@ -21,6 +22,7 @@ pub use icon_button::IconButton;
 pub use segmented::Segmented;
 pub use slider::Slider;
 pub use switch::Switch;
+pub use text_input::TextInput;
 
 use crate::color::Color;
 use crate::theme::Theme;

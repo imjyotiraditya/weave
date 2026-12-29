@@ -53,19 +53,6 @@ pub(crate) struct Input {
     flings: Vec<(NodeId, Point)>,
 }
 
-/// The node's top-left corner on screen.
-fn screen_origin(tree: &Tree, id: NodeId) -> Option<Point> {
-    let node = tree.nodes.get(id)?;
-    let mut origin = node.rect.origin + node.style.translate;
-    let mut next = node.parent;
-    while let Some(p) = next {
-        let parent = tree.nodes.get(p)?;
-        origin = origin + parent.style.translate - parent.scroll;
-        next = parent.parent;
-    }
-    Some(origin)
-}
-
 /// The topmost interactive or scrolling node under `pos`, given how far the
 /// parent has moved its content.
 fn hit(tree: &Tree, id: NodeId, pos: Point, offset: Point) -> Option<NodeId> {
@@ -122,7 +109,7 @@ impl Input {
     fn dispatch(&self, id: NodeId, phase: PointerPhase, pos: Point) {
         let target = with_tree(|t| {
             let handler = t.nodes.get(id)?.on_pointer.clone()?;
-            let origin = screen_origin(t, id)?;
+            let origin = t.screen_origin(id)?;
             Some((handler, origin, t.nodes[id].size))
         });
         if let Some((handler, origin, size)) = target {
@@ -165,7 +152,7 @@ impl Input {
             let target = t.root.and_then(|r| hit(t, r, pos, Point::ZERO));
             let scroller = target.and_then(|id| nearest_scroller(t, id));
             let interactive = target.filter(|&id| t.nodes[id].is_interactive());
-            let typed = interactive.filter(|&id| t.nodes[id].focus_on_press);
+            let typed = interactive.filter(|&id| t.nodes[id].typing.is_some());
             (interactive, scroller, typed)
         });
         focus(typed, false);
@@ -257,7 +244,7 @@ impl Input {
             let click = with_tree(|t| {
                 let node = t.nodes.get(id)?;
                 let handler = node.on_click.clone()?;
-                let origin = screen_origin(t, id)?;
+                let origin = t.screen_origin(id)?;
                 let inside = Rect::from_origin_size(origin, node.size).contains(pos);
                 inside.then_some(handler)
             });

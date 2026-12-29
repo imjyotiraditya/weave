@@ -7,8 +7,9 @@ use std::time::Duration;
 
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event_loop::ActiveEventLoop;
-use winit::window::{Fullscreen, Window, WindowAttributes};
+use winit::window::{Fullscreen, ImePurpose, Window, WindowAttributes};
 
+use crate::app::keyboard::TypingArea;
 use crate::app::{App, Place};
 use crate::color::Color;
 use crate::error::Error;
@@ -36,6 +37,8 @@ pub(crate) struct Screen {
     batches: Batches,
     size: [u32; 2],
     scale: f32,
+    /// What the input method was last told.
+    typing: Option<TypingArea>,
     /// Overrides the window's own scale.
     fixed_scale: Option<f32>,
     vsync: bool,
@@ -93,6 +96,7 @@ impl Screen {
             window,
             size: [1; 2],
             scale: 1.0,
+            typing: None,
             fixed_scale: app.scale,
             vsync: app.vsync,
             fresh: true,
@@ -194,6 +198,29 @@ impl Screen {
         // On Wayland the next redraw then waits until the window is visible.
         self.window.pre_present_notify();
         self.backend.present(changed)
+    }
+
+    /// Tells the input method, such as a keyboard on the screen, where text is
+    /// typed, or that none is.
+    pub fn type_at(&mut self, area: Option<TypingArea>) {
+        let before = std::mem::replace(&mut self.typing, area);
+        if area == before {
+            return;
+        }
+        if let Some(TypingArea { caret, secret }) = area {
+            let caret = caret.scale(self.scale);
+            let position = PhysicalPosition::new(caret.x(), caret.y());
+            let size = PhysicalSize::new(caret.width(), caret.height());
+            self.window.set_ime_cursor_area(position, size);
+            self.window.set_ime_purpose(if secret {
+                ImePurpose::Password
+            } else {
+                ImePurpose::Normal
+            });
+        }
+        if area.is_some() != before.is_some() {
+            self.window.set_ime_allowed(area.is_some());
+        }
     }
 
     /// Time between frames, unless waiting for the display sets the rate.

@@ -6,6 +6,7 @@ use std::ops::Range;
 use harfrust::Script;
 use harfrust::unicode::script;
 use unicode_linebreak::linebreaks;
+use unicode_segmentation::UnicodeSegmentation;
 
 use super::Font;
 use super::fonts::{FONTS, Fonts};
@@ -47,6 +48,52 @@ pub fn layout_text(
     max_lines: Option<usize>,
 ) -> TextLayout {
     FONTS.with_borrow_mut(|fonts| fonts.layout(text, font, max_width, max_lines))
+}
+
+/// A place for the caret in a line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stop {
+    /// The byte before which it is.
+    pub at: usize,
+    pub x: f32,
+}
+
+/// Every place for the caret in a line laid out in `font`, from the start of
+/// the text to its end.
+pub fn caret_stops(text: &str, font: &Font) -> Vec<Stop> {
+    let shaped = FONTS.with_borrow_mut(|fonts| match font.face {
+        Some(face) => fonts.shape(text, font, face),
+        None => Vec::new(),
+    });
+    // The bytes that one or more glyphs stand for, and the sides of those.
+    let mut clusters: Vec<(usize, f32, f32)> = Vec::new();
+    let mut pen = 0.0;
+    for glyph in &shaped {
+        match clusters.last_mut() {
+            Some((start, _, right)) if *start == glyph.start => *right = glyph.end,
+            _ => clusters.push((glyph.start, pen, glyph.end)),
+        }
+        pen = glyph.end;
+    }
+    clusters.sort_by_key(|&(start, ..)| start);
+    let place = |at: usize| {
+        let next = clusters.partition_point(|&(start, ..)| start <= at);
+        let Some(&(start, left, right)) = next.checked_sub(1).and_then(|i| clusters.get(i)) else {
+            return 0.0;
+        };
+        // Letters drawn as one glyph share its width.
+        let end = clusters.get(next).map_or(text.len(), |&(start, ..)| start);
+        left + (right - left) * (at - start) as f32 / (end - start) as f32
+    };
+    let mut stops = Vec::from_iter(
+        text.grapheme_indices(true)
+            .map(|(at, _)| Stop { at, x: place(at) }),
+    );
+    stops.push(Stop {
+        at: text.len(),
+        x: pen,
+    });
+    stops
 }
 
 impl Fonts {
@@ -286,6 +333,20 @@ mod tests {
         assert!(width("AV", font) < width("AH", font));
         let spaced = width("AH", font.tracking(2.0));
         assert!((spaced - width("AH", font) - 2.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn the_caret_stops_at_each_letter() {
+        let font = font();
+        // The last letter is an "e" with an accent of its own.
+        let text = "fi e\u{301}";
+        let stops = caret_stops(text, &font);
+        let places = Vec::from_iter(stops.iter().map(|stop| stop.at));
+        assert_eq!(places, [0, 1, 2, 3, 6]);
+        assert!(stops.is_sorted_by(|a, b| a.x < b.x));
+        let width = layout_text(text, &font, f32::INFINITY, Some(1)).size.width;
+        assert_eq!(stops[4].x.ceil(), width);
+        assert_eq!(caret_stops("", &font), [Stop { at: 0, x: 0.0 }]);
     }
 
     #[test]

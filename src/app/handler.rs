@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use winit::application::ApplicationHandler;
 use winit::event::{
-    ElementState, MouseButton, MouseScrollDelta, StartCause, TouchPhase, WindowEvent,
+    ElementState, Ime, MouseButton, MouseScrollDelta, StartCause, TouchPhase, WindowEvent,
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::keyboard::ModifiersState;
@@ -13,7 +13,7 @@ use winit::window::WindowId;
 
 use crate::app::frame::advance;
 use crate::app::input::{Input, WHEEL_LINE};
-use crate::app::keyboard::{KeyEvent, send_key};
+use crate::app::keyboard::{KeyEvent, Preedit, send_key, send_preedit, typing_area};
 use crate::app::window::Screen;
 use crate::app::{App, CAPTURE, QUIT};
 use crate::error::Error;
@@ -130,6 +130,7 @@ impl Handler {
             None if last => self.screenshot.take(),
             path => path,
         };
+        screen.type_at(typing_area());
         let background = self.app.background.unwrap_or(theme.colors.background);
         let damage = with_tree(|t| {
             t.frame_requested = !t.scrolled.is_empty();
@@ -209,6 +210,8 @@ impl ApplicationHandler<Wake> for Handler {
         if self.screen.is_some() {
             return;
         }
+        #[cfg(feature = "clipboard")]
+        super::clipboard::connect(event_loop);
         match Screen::open(event_loop, &self.app) {
             Ok(screen) => self.screen = Some(screen),
             Err(e) => return self.fail(event_loop, e),
@@ -258,6 +261,11 @@ impl ApplicationHandler<Wake> for Handler {
         event_loop.set_control_flow(wake_at.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        #[cfg(feature = "clipboard")]
+        super::clipboard::disconnect();
+    }
+
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         self.handle(event_loop, event);
         exit_if_asked(event_loop);
@@ -305,6 +313,17 @@ impl Handler {
                     }
                 });
             }
+            WindowEvent::Ime(event) => batch(|| match event {
+                Ime::Enabled => {}
+                Ime::Preedit(text, caret) => {
+                    let caret = caret.map_or(text.len(), |(_, end)| end);
+                    send_preedit(Preedit { text, caret });
+                }
+                Ime::Commit(text) => {
+                    send_key(&KeyEvent::composed(text));
+                }
+                Ime::Disabled => send_preedit(Preedit::default()),
+            }),
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = screen.logical(position);
                 if self.mouse_down {

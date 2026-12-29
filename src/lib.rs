@@ -93,8 +93,8 @@ pub use reactive::{Scope, Signal, batch, effect, on_cleanup, signal, untrack};
 pub use text::{Font, FontWeight, register_font};
 pub use theme::{
     ButtonTokens, CardTokens, ChipTokens, ComponentTokens, IconButtonTokens, InteractionTokens,
-    Palette, SliderTokens, SwitchTokens, TextRole, TextStyle, Theme, TypeToken, Typography,
-    set_theme, theme,
+    Palette, SliderTokens, SwitchTokens, TextInputTokens, TextRole, TextStyle, Theme, TypeToken,
+    Typography, set_theme, theme,
 };
 pub use tree::NodeId;
 pub use tree::element::Element;
@@ -108,7 +108,7 @@ pub use views::{
 };
 pub use widgets::{
     Button, ButtonKind, Card, Chip, Divider, Icon, IconButton, Segmented, Slider, Switch,
-    VerticalDivider,
+    TextInput, VerticalDivider,
 };
 pub use winit::keyboard::{Key, ModifiersState as Modifiers, NamedKey};
 
@@ -228,7 +228,7 @@ pub mod prelude {
         Align, App, Border, Button, ButtonKind, Canvas, Card, Children, Chip, Color, Column,
         Container, Corners, Divider, FontWeight, For, Fragment, Icon, IconButton, Image, Insets,
         IntoProp, Justify, Layout, Length, List, Point, Prop, Row, Scroll, Segmented, Show, Signal,
-        SignalSender, Slider, Spacer, Stack, Styled, Switch, Text, TextRole, Theme,
+        SignalSender, Slider, Spacer, Stack, Styled, Switch, Text, TextInput, TextRole, Theme,
         VerticalDivider, View, component, effect, quit, register_font, set_theme, signal, theme,
         ticker, timer, transition, view,
     };

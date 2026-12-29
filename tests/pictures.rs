@@ -10,6 +10,7 @@ use std::path::Path;
 use common::load_font;
 use whiplash::prelude::*;
 use whiplash::testing::TestWindow;
+use whiplash::{Key, Modifiers, NamedKey};
 
 fn check(name: &str, [width, height]: [u32; 2], mut window: TestWindow) {
     window.frame(0.0);
@@ -70,6 +71,34 @@ fn show(name: &str, theme: Theme) {
         size,
         TestWindow::new(size[0], size[1], widgets).with_buffers(1),
     );
+}
+
+/// Text fields, of which the second has the focus and a selected word.
+#[test]
+fn text_fields() {
+    load_font();
+    set_theme(Theme::default().font_family("Ubuntu"));
+    let [empty, text, secret, off] =
+        ["", "Several words", "secret", "Disabled"].map(|text| signal(text.to_owned()));
+    let root = move || {
+        view! {
+            Column(padding: 24, gap: 14, size: Length::Fill) {
+                TextInput(empty, placeholder: "Placeholder")
+                TextInput(text)
+                TextInput(secret, secret: true)
+                TextInput(off, enabled: false)
+                Button("Next")
+            }
+        }
+    };
+    let mut window = TestWindow::new(300, 320, root).with_buffers(1);
+    window.frame(0.0);
+    let tab = Key::Named(NamedKey::Tab);
+    window.press(tab.clone(), Modifiers::empty());
+    window.press(tab, Modifiers::empty());
+    let by_word = Modifiers::SHIFT | Modifiers::CONTROL;
+    window.press(Key::Named(NamedKey::ArrowLeft), by_word);
+    check("text_fields.png", [300, 320], window);
 }
 
 #[test]

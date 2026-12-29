@@ -6,7 +6,7 @@ use super::NodeId;
 use super::element::Element;
 use super::style::{Layout, Style};
 use crate::app::input::PointerEvent;
-use crate::app::keyboard::KeyEvent;
+use crate::app::keyboard::{KeyEvent, Preedit};
 use crate::geometry::{Constraints, Point, Rect, Size};
 use crate::graphics::scene::Painted;
 
@@ -18,6 +18,15 @@ pub(crate) type FocusHandler = Rc<dyn Fn(bool)>;
 /// Receives how far the content is scrolled and how much of it fits in view,
 /// along the scrolling axis.
 pub(crate) type ScrollHandler = Rc<dyn Fn(f32, f32)>;
+
+/// How a node that text is typed into works with an input method.
+pub(crate) struct Typing {
+    pub on_preedit: Rc<dyn Fn(Preedit)>,
+    /// Finds the caret in the window.
+    pub caret: Rc<dyn Fn() -> Option<Rect>>,
+    /// The text is not to be remembered or shown.
+    pub secret: bool,
+}
 
 /// Space between a node and the line around it that shows the focus.
 pub(crate) const RING_GAP: f32 = 2.0;
@@ -51,8 +60,8 @@ pub(crate) struct Node {
     pub on_focus: Option<FocusHandler>,
     /// Takes the focus although it cannot be clicked.
     pub focusable: bool,
-    /// Takes the focus when it is pressed, as what is typed into does.
-    pub focus_on_press: bool,
+    /// Text is typed into it. It takes the focus when it is pressed.
+    pub typing: Option<Typing>,
     /// Has the focus, and shows it.
     pub focus_ring: bool,
     /// Must be drawn again.
@@ -87,7 +96,7 @@ impl Node {
             on_key: None,
             on_focus: None,
             focusable: false,
-            focus_on_press: false,
+            typing: None,
             focus_ring: false,
             paint_dirty: true,
             child_dirty: true,
@@ -101,7 +110,7 @@ impl Node {
     }
 
     pub fn takes_focus(&self) -> bool {
-        self.style.enabled && (self.focusable || self.focus_on_press || self.on_click.is_some())
+        self.style.enabled && (self.focusable || self.typing.is_some() || self.on_click.is_some())
     }
 
     /// How far it draws past its rectangle.

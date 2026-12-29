@@ -117,22 +117,33 @@ fn Controls() -> impl View {
 
 #[component]
 fn Items() -> impl View {
-    let items = signal((1..=12).collect::<Vec<u32>>());
+    let items = signal(Vec::from_iter((1..=12).map(|n| format!("Item {n}"))));
+    let name = signal(String::new());
+    let add = move || {
+        if !name.get_untracked().is_empty() {
+            items.update(|items| items.insert(0, name.get_untracked()));
+            name.set(String::new());
+        }
+    };
     view! {
         Column(gap: 16, weight: 1) {
             Scroll(weight: 1, width: Length::Fill) {
-                for n in items.get() {
+                for item in items.get() {
                     Column(width: Length::Fill) {
-                        Text("Item {n}", padding_vertical: 12)
+                        Text(item, padding_vertical: 12)
                         Divider()
                     }
                 }
             }
-            Button(
-                "Add item",
-                kind: ButtonKind::Secondary,
-                on_click: move || items.update(|v| v.push(v.len() as u32 + 1)),
-            )
+            Row(gap: 8) {
+                TextInput(name, placeholder: "New item", weight: 1, on_submit: add)
+                Button(
+                    "Add",
+                    kind: ButtonKind::Secondary,
+                    enabled: move || !name.with(String::is_empty),
+                    on_click: add,
+                )
+            }
         }
     }
 }

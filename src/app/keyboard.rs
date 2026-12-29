@@ -4,8 +4,9 @@
 //! uses it. What is left moves the focus (Tab), clicks the focused view (Enter
 //! and Space), or goes to the application.
 
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use winit::keyboard::{Key, ModifiersState, NamedKey, NativeKey};
 
+use crate::geometry::Rect;
 use crate::tree::{focus, with_tree};
 
 /// A key that went down or up.
@@ -21,7 +22,36 @@ pub struct KeyEvent {
     pub modifiers: ModifiersState,
 }
 
+/// What an input method is composing, shown but not yet part of the text.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Preedit {
+    pub text: String,
+    /// The byte of `text` that the caret is before.
+    pub caret: usize,
+}
+
 impl KeyEvent {
+    /// Text that comes from an input method rather than a key.
+    pub(crate) fn composed(text: String) -> Self {
+        Self {
+            key: Key::Unidentified(NativeKey::Unidentified),
+            text,
+            pressed: true,
+            repeat: false,
+            modifiers: ModifiersState::empty(),
+        }
+    }
+
+    /// What it writes into a text, if anything.
+    pub(crate) fn written(&self) -> Option<&str> {
+        let m = self.modifiers;
+        // Control and Alt together write characters on many keyboards.
+        let writes = cfg!(target_os = "macos") || m.control_key() == m.alt_key();
+        let printed = !self.text.is_empty() && !self.text.contains(char::is_control);
+        let written = self.pressed && writes && printed && !self.is_shortcut();
+        written.then_some(&*self.text)
+    }
+
     /// Whether it went down as part of a shortcut: with Control, or with
     /// Command on a Mac.
     pub(crate) fn is_shortcut(&self) -> bool {
@@ -31,9 +61,38 @@ impl KeyEvent {
         } else {
             m.control_key()
         };
-        // Control and Alt together write characters on many keyboards.
         self.pressed && held && !m.alt_key()
     }
+}
+
+/// Shows what an input method is composing in the focused view.
+pub(crate) fn send_preedit(preedit: Preedit) {
+    let show = with_tree(|t| {
+        let typing = t.nodes[t.focused()?].typing.as_ref()?;
+        Some(typing.on_preedit.clone())
+    });
+    if let Some(show) = show {
+        show(preedit);
+    }
+}
+
+/// Where text is being typed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TypingArea {
+    /// The caret, in the window.
+    pub caret: Rect,
+    /// The text is not to be remembered or shown.
+    pub secret: bool,
+}
+
+/// The place of the caret, if the focused view takes text.
+pub(crate) fn typing_area() -> Option<TypingArea> {
+    let (caret, secret) = with_tree(|t| {
+        let typing = t.nodes[t.focused()?].typing.as_ref()?;
+        Some((typing.caret.clone(), typing.secret))
+    })?;
+    let caret = caret()?;
+    Some(TypingArea { caret, secret })
 }
 
 /// Returns whether a view used the key.

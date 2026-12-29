@@ -10,7 +10,7 @@ mod for_each;
 mod image;
 mod prop;
 mod scroll;
-mod styled;
+pub(crate) mod styled;
 mod text;
 mod when;
 

@@ -1,6 +1,7 @@
 //! Fonts, and text laid out in them.
 
 mod atlas;
+pub(crate) mod editor;
 mod face;
 mod fonts;
 mod layout;
@@ -17,7 +18,7 @@ pub(crate) use self::fonts::reset_atlas;
 pub(crate) use self::fonts::{
     GlyphBox, RoundCorner, make_room, place_glyphs, round_corner, set_scale, take_upload,
 };
-pub(crate) use self::layout::{TextLayout, layout_text};
+pub(crate) use self::layout::{Stop, TextLayout, caret_stops, layout_text};
 
 /// A font weight on the usual 100 to 900 scale.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
