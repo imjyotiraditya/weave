@@ -21,7 +21,9 @@ pub(crate) enum Command {
     },
     Draw(Draw),
     /// Only for a backend that draws boxes and text by itself.
+    #[expect(dead_code, reason = "OpenGL gets boxes as triangles")]
     Box(Rect, RoundBox),
+    #[expect(dead_code, reason = "OpenGL gets text as triangles")]
     Text {
         clip: Rect,
         color: Premultiplied,

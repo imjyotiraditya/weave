@@ -16,10 +16,12 @@ mod tree;
 mod views;
 
 pub use app::input::{PointerEvent, PointerPhase};
+pub use app::{App, quit, save_frame};
 pub use color::{Color, Gradient};
 pub use easing::{Easing, damp, lerp, smoothstep};
 pub use error::{Error, ErrorKind};
 pub use geometry::{Constraints, Corners, Insets, Point, Rect, Size};
+pub use graphics::backend::Renderer;
 pub use graphics::image::ImageSource;
 pub use graphics::mesh::Mesh;
 pub use graphics::paint::{Anchor, PaintContext};
@@ -43,6 +45,7 @@ pub use views::{
     Canvas, Column, Container, Custom, For, Fragment, Image, IntoProp, List, Prop, Row, Scroll,
     Show, Spacer, Stack, Styled, Text, View,
 };
+pub use winit::keyboard::{Key, NamedKey};
 
 pub use whiplash_macros::component;
 

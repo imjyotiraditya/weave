@@ -52,6 +52,12 @@ impl Region {
         &self.rects[..self.len]
     }
 
+    /// Whether it is at least half of a window of this size.
+    #[cfg(feature = "opengl")]
+    pub fn is_most_of(&self, [width, height]: [u32; 2]) -> bool {
+        2.0 * self.rects().iter().map(area).sum::<f32>() >= width as f32 * height as f32
+    }
+
     /// Removes a rectangle and puts the last one in its place.
     fn take(&mut self, index: usize) -> Rect {
         self.len -= 1;

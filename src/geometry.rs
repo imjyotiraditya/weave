@@ -4,6 +4,7 @@ use std::ops::{Add, Mul, Sub};
 
 /// A point, or an offset, in logical pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "opengl", derive(bytemuck::Pod, bytemuck::Zeroable))]
 #[repr(C)]
 pub struct Point {
     pub x: f32,

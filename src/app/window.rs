@@ -1,0 +1,221 @@
+//! The window and the frames drawn on it.
+
+use std::num::NonZeroU32;
+use std::path::Path;
+use std::rc::Rc;
+use std::time::Duration;
+
+use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
+use winit::event_loop::ActiveEventLoop;
+use winit::window::{Fullscreen, Window, WindowAttributes};
+
+use crate::app::{App, Place};
+use crate::color::Color;
+use crate::error::Error;
+use crate::geometry::{Point, Size};
+use crate::graphics::backend::{self, Backend, Presented};
+use crate::graphics::batch::Batches;
+use crate::graphics::image::Images;
+use crate::graphics::mesh::ATLAS;
+use crate::graphics::region::Region;
+use crate::graphics::scene::Scene;
+use crate::text;
+use crate::theme::Theme;
+use crate::tree::{Tree, invalidate_all};
+
+/// Frames per second where the display does not tell its rate.
+const USUAL_RATE: f32 = 60.0;
+
+/// A window that can be drawn to.
+///
+/// Dropped from top to bottom: the backend needs the window.
+pub(crate) struct Screen {
+    backend: Box<dyn Backend>,
+    pub window: Rc<Window>,
+    scene: Scene,
+    batches: Batches,
+    size: [u32; 2],
+    scale: f32,
+    /// Overrides the window's own scale.
+    fixed_scale: Option<f32>,
+    vsync: bool,
+    /// Nothing has been drawn at this size yet.
+    fresh: bool,
+}
+
+fn scene(backend: &dyn Backend) -> Scene {
+    Scene::new(
+        Images::new(backend.max_texture_side()),
+        backend.draws_shapes(),
+    )
+}
+
+fn attributes(event_loop: &ActiveEventLoop, app: &App) -> WindowAttributes {
+    let mut attributes = Window::default_attributes()
+        .with_title(&app.title)
+        .with_resizable(app.resizable)
+        .with_active(app.focused);
+    let monitor = event_loop.primary_monitor();
+    let (width, height) = (app.size.width, app.size.height);
+    attributes = match app.scale {
+        Some(k) => attributes.with_inner_size(PhysicalSize::new(width * k, height * k)),
+        None => attributes.with_inner_size(LogicalSize::new(width, height)),
+    };
+    let corner = match app.place {
+        Place::System => None,
+        Place::At(p) => Some(p),
+        Place::Center(by) => monitor.map(|m| {
+            let scale = app.scale.unwrap_or(m.scale_factor() as f32);
+            let (at, size) = (m.position(), m.size());
+            Point::new(
+                at.x as f32 + (size.width as f32 - width * scale) / 2.0 + by.x,
+                at.y as f32 + (size.height as f32 - height * scale) / 2.0 + by.y,
+            )
+        }),
+    };
+    if let Some(p) = corner {
+        attributes = attributes.with_position(PhysicalPosition::new(p.x, p.y));
+    }
+    if app.fullscreen {
+        attributes = attributes.with_fullscreen(Some(Fullscreen::Borderless(None)));
+    }
+    attributes
+}
+
+impl Screen {
+    pub fn open(event_loop: &ActiveEventLoop, app: &App) -> Result<Self, Error> {
+        let attributes = attributes(event_loop, app);
+        let (window, backend) = backend::open(app, event_loop, attributes)?;
+        let mut screen = Self {
+            scene: scene(&*backend),
+            batches: Batches::new(backend.draws_shapes()),
+            backend,
+            window,
+            size: [1; 2],
+            scale: 1.0,
+            fixed_scale: app.scale,
+            vsync: app.vsync,
+            fresh: true,
+        };
+        screen.resize()?;
+        Ok(screen)
+    }
+
+    /// Starts again in the same window after the context was lost.
+    pub fn restore(self) -> Result<Self, Error> {
+        let backend = self.backend.restore(&self.window)?;
+        let mut screen = Self {
+            scene: scene(&*backend),
+            backend,
+            ..self
+        };
+        screen.resize()?;
+        Ok(screen)
+    }
+
+    /// Follows the size and scale of the window.
+    pub fn resize(&mut self) -> Result<(), Error> {
+        let size = self.window.inner_size();
+        let (Some(width), Some(height)) =
+            (NonZeroU32::new(size.width), NonZeroU32::new(size.height))
+        else {
+            // Minimised.
+            return Ok(());
+        };
+        self.size = [size.width, size.height];
+        self.scale = self
+            .fixed_scale
+            .unwrap_or(self.window.scale_factor() as f32);
+        self.fresh = true;
+        text::set_scale(self.scale);
+        self.backend.resize([width, height], self.scale)?;
+        self.scene.resize(self.viewport(), self.scale);
+        invalidate_all();
+        Ok(())
+    }
+
+    /// Draws what changed and returns it in physical pixels, or `None` if the
+    /// window already shows everything.
+    ///
+    /// `exposed` asks for a frame even when nothing changed.
+    pub fn draw(
+        &mut self,
+        tree: &mut Tree,
+        theme: &Theme,
+        background: Color,
+        exposed: bool,
+    ) -> Result<Option<Region>, Error> {
+        let damage = self.scene.update(tree, theme, background);
+        let damage = damage.to_pixels(self.scale, self.scene.viewport());
+        self.upload_textures()?;
+        let exposed = std::mem::take(&mut self.fresh) || exposed;
+        if damage.is_empty() && !exposed {
+            return Ok(None);
+        }
+        let stale = self.backend.begin(&damage)?;
+        self.batches.reset();
+        for rect in stale.rects() {
+            let rect = rect.scale(1.0 / self.scale);
+            self.scene.draw(tree, rect, &mut self.batches);
+        }
+        self.backend.draw(&self.batches, self.scene.background())?;
+        Ok(Some(if exposed {
+            Region::of_window(self.size)
+        } else {
+            damage
+        }))
+    }
+
+    fn upload_textures(&mut self) -> Result<(), Error> {
+        let glyphs = text::take_upload().map(|upload| (ATLAS, upload));
+        let images = self.scene.images.take_pending();
+        for (id, upload) in glyphs.into_iter().chain(images) {
+            self.backend.set_texture(id, &upload)?;
+        }
+        for id in self.scene.images.take_freed() {
+            self.backend.free_texture(id);
+        }
+        Ok(())
+    }
+
+    /// Saves the frame that was drawn and not yet shown.
+    pub fn save(&mut self, path: &Path) -> Result<(), Error> {
+        let pixels = self.backend.read_pixels()?;
+        let [width, height] = self.size;
+        let format = image::ColorType::Rgba8;
+        if let Err(e) = image::save_buffer(path, &pixels, width, height, format) {
+            log::error!("cannot save {}: {e}", path.display());
+        }
+        Ok(())
+    }
+
+    /// Shows the frame; `changed` is in physical pixels.
+    pub fn present(&mut self, changed: &Region) -> Result<Presented, Error> {
+        // On Wayland the next redraw then waits until the window is visible.
+        self.window.pre_present_notify();
+        self.backend.present(changed)
+    }
+
+    /// Time between frames, unless waiting for the display sets the rate.
+    pub fn frame_interval(&self, max_fps: Option<f32>) -> Option<Duration> {
+        let display = self
+            .window
+            .current_monitor()
+            .and_then(|m| m.refresh_rate_millihertz())
+            .map_or(USUAL_RATE, |mhz| mhz as f32 / 1000.0);
+        let fps = max_fps.map_or(display, |max| max.min(display));
+        let waits = self.vsync && self.backend.waits_for_display();
+        let limited = !waits || fps < display - 1.0;
+        limited.then(|| Duration::from_secs_f32(1.0 / fps))
+    }
+
+    /// The window in logical pixels.
+    pub fn viewport(&self) -> Size {
+        let [width, height] = self.size.map(|side| side as f32 / self.scale);
+        Size::new(width, height)
+    }
+
+    pub fn logical(&self, p: PhysicalPosition<f64>) -> Point {
+        Point::new(p.x as f32 / self.scale, p.y as f32 / self.scale)
+    }
+}

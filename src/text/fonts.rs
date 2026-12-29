@@ -136,6 +136,12 @@ pub(crate) fn round_corner(radius: f32) -> Option<RoundCorner> {
     })
 }
 
+/// Forgets the glyph atlas, whose copy on the backend is lost.
+#[cfg(feature = "opengl")]
+pub(crate) fn reset_atlas() {
+    FONTS.with_borrow_mut(Fonts::empty_atlas);
+}
+
 /// Empties the glyph atlas if something did not fit. All text has to be drawn
 /// again then, which is what it returns.
 pub(crate) fn make_room() -> bool {
