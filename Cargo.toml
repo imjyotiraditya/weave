@@ -82,6 +82,10 @@ name = "layers"
 required-features = ["testing"]
 
 [[test]]
+name = "memory"
+required-features = ["testing"]
+
+[[test]]
 name = "partial_redraw"
 required-features = ["testing"]
 
