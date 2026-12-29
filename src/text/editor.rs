@@ -1,4 +1,4 @@
-//! Editing a line of text: the caret, what is selected and what can be undone.
+//! Editing text: the caret, what is selected and what can be undone.
 
 use std::ops::Range;
 
@@ -140,15 +140,20 @@ impl Editor {
     }
 
     /// Writes `text` in place of what is selected, without its control
-    /// characters and no further than `limit` characters in all.
-    pub fn insert(&mut self, text: &str, limit: usize) {
+    /// characters and no further than `limit` letters in all. Without
+    /// `multiline`, spaces replace the ends of lines.
+    pub fn insert(&mut self, text: &str, limit: usize, multiline: bool) {
         let kept = self.line.text.graphemes(true).count();
         let replaced = self.line.selected().graphemes(true).count();
         let room = limit.saturating_sub(kept - replaced);
         let clean: String = text
             .chars()
-            .map(|c| if matches!(c, '\n' | '\t') { ' ' } else { c })
-            .filter(|c| !c.is_control())
+            .map(|c| match c {
+                '\n' if !multiline => ' ',
+                '\t' => ' ',
+                c => c,
+            })
+            .filter(|&c| c == '\n' || !c.is_control())
             .collect();
         let end = clean.grapheme_indices(true).nth(room);
         let clean = &clean[..end.map_or(clean.len(), |(end, _)| end)];
@@ -159,7 +164,7 @@ impl Editor {
         let change = if one { Change::Typing } else { Change::Other };
         self.replace(self.line.selection(), clean, change);
         // Each word is a step of its own.
-        if clean == " " {
+        if matches!(clean, " " | "\n") {
             self.open = None;
         }
     }
@@ -251,8 +256,8 @@ mod tests {
             e.delete(Motion::Back);
             assert_eq!(state(&e), (left, left.len()..left.len()));
         }
-        e.insert("e", ANY);
-        e.insert("\u{301}", ANY);
+        e.insert("e", ANY, false);
+        e.insert("\u{301}", ANY, false);
         e.place(1, false);
         assert_eq!(e.line.caret, 0, "not inside a letter");
     }
@@ -278,16 +283,21 @@ mod tests {
     fn typing_replaces_the_selection_and_keeps_the_limit() {
         let mut e = editor("abc");
         e.select_all();
-        e.insert("x\ny\u{7}", ANY);
+        e.insert("x\ny\u{7}", ANY, false);
         assert_eq!(state(&e), ("x y", 3..3));
-        e.insert("12345", 5);
+        e.delete(Motion::Back);
+        e.insert("a\r\nb", ANY, true);
+        assert_eq!(e.line.text, "x a\nb");
+        e.undo();
+        e.undo();
+        e.insert("12345", 5, false);
         assert_eq!(e.line.text, "x y12");
-        e.insert("6", 5);
+        e.insert("6", 5, false);
         assert_eq!(e.line.text, "x y12");
         e.go(Motion::Back, true);
-        e.insert("6", 5);
+        e.insert("6", 5, false);
         assert_eq!(e.line.text, "x y16");
-        e.insert("6", 0);
+        e.insert("6", 0, false);
         assert_eq!(e.line.text, "x y16");
     }
 
@@ -295,7 +305,7 @@ mod tests {
     fn a_step_back_is_a_word() {
         let mut e = Editor::default();
         for c in ["a", "b", " ", "c", "d"] {
-            e.insert(c, ANY);
+            e.insert(c, ANY, false);
         }
         e.delete(Motion::Back);
         let mut texts = Vec::new();
@@ -309,7 +319,7 @@ mod tests {
         }
         assert_eq!(e.line.text, "ab c");
         e.undo();
-        e.insert("!", ANY);
+        e.insert("!", ANY, false);
         e.redo();
         assert_eq!(e.line.text, "ab cd!");
     }

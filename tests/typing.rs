@@ -129,6 +129,65 @@ fn the_pointer_places_the_caret_and_selects() {
     assert_eq!(text.get(), "x");
 }
 
+/// A focused field of three lines.
+fn note(text: Signal<String>) -> TestWindow {
+    load_font();
+    set_theme(Theme::default().font_family("Ubuntu"));
+    let root = move || {
+        view! {
+            Column(padding: 10) { TextInput(text, lines: 3, focus: signal(true)) }
+        }
+    };
+    let mut window = TestWindow::new(200, 112, root).with_buffers(2);
+    window.frame(0.0);
+    window
+}
+
+#[test]
+fn several_lines_wrap_and_are_moved_through() {
+    let text = signal(String::new());
+    let mut window = note(text);
+    letters(&mut window, "abcd", NONE);
+    named(&mut window, NamedKey::Enter, NONE);
+    letters(&mut window, "e", NONE);
+    named(&mut window, NamedKey::Enter, NONE);
+    letters(&mut window, "abcd", NONE);
+    assert_eq!(text.get(), "abcd\ne\nabcd");
+    // The caret goes back to where it came from after the short line.
+    named(&mut window, NamedKey::ArrowUp, NONE);
+    named(&mut window, NamedKey::ArrowUp, NONE);
+    letters(&mut window, "1", NONE);
+    named(&mut window, NamedKey::Home, SHIFT);
+    letters(&mut window, "x", NONE);
+    assert_eq!(text.get(), "x\ne\nabcd");
+    named(&mut window, NamedKey::PageDown, NONE);
+    named(&mut window, NamedKey::End, NONE);
+    named(&mut window, NamedKey::ArrowDown, NONE);
+    letters(&mut window, "!", NONE);
+    assert_eq!(text.get(), "x\ne\nabcd!");
+    window.drag(Point::new(24.0, 60.0), Point::new(24.0, 90.0));
+    check_picture(&mut window);
+    letters(&mut window, "y", NONE);
+    assert_eq!(text.get(), "x\nyabcd!", "dragging over lines selects them");
+}
+
+#[test]
+fn lines_that_do_not_fit_scroll_with_the_caret() {
+    let text = signal("words that wrap ".repeat(20));
+    let mut window = note(text);
+    window.frame(0.016);
+    let end = window.pixels();
+    named(&mut window, NamedKey::Home, CTRL);
+    let start = window.pixels();
+    assert!(start != end);
+    named(&mut window, NamedKey::End, CTRL);
+    assert!(window.pixels() == end);
+    named(&mut window, NamedKey::Home, CTRL | SHIFT);
+    assert!(window.pixels() != start, "what is selected shows");
+    named(&mut window, NamedKey::Backspace, NONE);
+    assert_eq!(text.get(), "");
+}
+
 #[test]
 fn a_long_text_keeps_the_caret_in_view() {
     let text = signal("wide ".repeat(40));

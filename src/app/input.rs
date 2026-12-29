@@ -153,6 +153,8 @@ impl Input {
             let scroller = target.and_then(|id| nearest_scroller(t, id));
             let interactive = target.filter(|&id| t.nodes[id].is_interactive());
             let typed = interactive.filter(|&id| t.nodes[id].typing.is_some());
+            // Dragging over a text that scrolls selects.
+            let scroller = scroller.filter(|_| typed.is_none() || scroller != typed);
             (interactive, scroller, typed)
         });
         focus(typed, false);

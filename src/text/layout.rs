@@ -35,7 +35,8 @@ struct Shaped {
     glyph: Glyph,
     /// The byte its characters start at.
     start: usize,
-    /// Its right end, from the start of the paragraph.
+    /// Its sides, from the start of the paragraph.
+    left: f32,
     end: f32,
 }
 
@@ -47,53 +48,86 @@ pub fn layout_text(
     max_width: f32,
     max_lines: Option<usize>,
 ) -> TextLayout {
-    FONTS.with_borrow_mut(|fonts| fonts.layout(text, font, max_width, max_lines))
+    FONTS.with_borrow_mut(|fonts| fonts.layout(text, font, max_width, max_lines, |_| {}))
 }
 
-/// A place for the caret in a line.
+/// A place for the caret.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stop {
     /// The byte before which it is.
     pub at: usize,
     pub x: f32,
+    pub line: usize,
 }
 
-/// Every place for the caret in a line laid out in `font`, from the start of
-/// the text to its end.
-pub fn caret_stops(text: &str, font: &Font) -> Vec<Stop> {
-    let shaped = FONTS.with_borrow_mut(|fonts| match font.face {
-        Some(face) => fonts.shape(text, font, face),
-        None => Vec::new(),
+/// Like [`layout_text`], and also returns every place for the caret, from the
+/// start of the text to its end. Where a line is broken the caret is at the
+/// start of the next one.
+pub fn layout_editable(
+    text: &str,
+    font: &Font,
+    max_width: f32,
+    max_lines: Option<usize>,
+) -> (TextLayout, Vec<Stop>) {
+    let mut stops = Vec::new();
+    let layout = FONTS.with_borrow_mut(|fonts| {
+        fonts.layout(text, font, max_width, max_lines, |line| {
+            line.add_stops(&mut stops)
+        })
     });
-    // The bytes that one or more glyphs stand for, and the sides of those.
-    let mut clusters: Vec<(usize, f32, f32)> = Vec::new();
-    let mut pen = 0.0;
-    for glyph in &shaped {
-        match clusters.last_mut() {
-            Some((start, _, right)) if *start == glyph.start => *right = glyph.end,
-            _ => clusters.push((glyph.start, pen, glyph.end)),
+    (layout, stops)
+}
+
+/// A line that was just laid out.
+struct Line<'a> {
+    paragraph: &'a str,
+    /// Where the paragraph starts in the text.
+    start: usize,
+    glyphs: &'a [Shaped],
+    /// Where the line starts and ends in the paragraph.
+    range: Range<usize>,
+    index: usize,
+}
+
+impl Line<'_> {
+    fn add_stops(&self, stops: &mut Vec<Stop>) {
+        let first = self.glyphs.first().map_or(0.0, |glyph| glyph.left);
+        // The bytes that one or more glyphs stand for, and the sides of those.
+        let mut clusters: Vec<(usize, f32, f32)> = Vec::new();
+        for glyph in self.glyphs {
+            match clusters.last_mut() {
+                Some((start, _, right)) if *start == glyph.start => *right = glyph.end,
+                _ => clusters.push((glyph.start, glyph.left, glyph.end)),
+            }
         }
-        pen = glyph.end;
-    }
-    clusters.sort_by_key(|&(start, ..)| start);
-    let place = |at: usize| {
-        let next = clusters.partition_point(|&(start, ..)| start <= at);
-        let Some(&(start, left, right)) = next.checked_sub(1).and_then(|i| clusters.get(i)) else {
-            return 0.0;
+        let end = clusters.last().map_or(0.0, |&(_, _, right)| right - first);
+        clusters.sort_by_key(|&(start, ..)| start);
+        let place = |at: usize| {
+            let next = clusters.partition_point(|&(start, ..)| start <= at);
+            let cluster = next.checked_sub(1).and_then(|i| clusters.get(i));
+            let Some(&(start, left, right)) = cluster else {
+                return 0.0;
+            };
+            // Letters drawn as one glyph share its width.
+            let after = clusters
+                .get(next)
+                .map_or(self.range.end, |&(start, ..)| start);
+            let share = (at - start) as f32 / (after - start).max(1) as f32;
+            left - first + (right - left) * share
         };
-        // Letters drawn as one glyph share its width.
-        let end = clusters.get(next).map_or(text.len(), |&(start, ..)| start);
-        left + (right - left) * (at - start) as f32 / (end - start) as f32
-    };
-    let mut stops = Vec::from_iter(
-        text.grapheme_indices(true)
-            .map(|(at, _)| Stop { at, x: place(at) }),
-    );
-    stops.push(Stop {
-        at: text.len(),
-        x: pen,
-    });
-    stops
+        let mut push = |at: usize, x: f32| {
+            let (at, line) = (self.start + at, self.index);
+            stops.push(Stop { at, x, line });
+        };
+        let letters = self.paragraph[self.range.clone()].grapheme_indices(true);
+        for (at, _) in letters {
+            let at = self.range.start + at;
+            push(at, place(at));
+        }
+        if self.range.end == self.paragraph.len() {
+            push(self.range.end, end);
+        }
+    }
 }
 
 impl Fonts {
@@ -103,6 +137,7 @@ impl Fonts {
         font: &Font,
         max_width: f32,
         max_lines: Option<usize>,
+        mut each: impl FnMut(Line<'_>),
     ) -> TextLayout {
         let Some(face) = font.face else {
             if !std::mem::replace(&mut self.missing, true) {
@@ -129,6 +164,7 @@ impl Fonts {
             ..TextLayout::default()
         };
         let mut lines = 0;
+        let mut start = 0;
         for paragraph in text.split('\n') {
             let shaped = self.shape(paragraph, font, face);
             // Most texts fit into one line and never ask for these.
@@ -156,12 +192,21 @@ impl Fonts {
                 let last = line.iter().rev().find(|s| !is_space(s));
                 let width = last.map_or(0.0, |s| s.end - left);
                 layout.size.width = layout.size.width.max(width);
+                let byte = |glyphs: &[Shaped], other| glyphs.first().map_or(other, |s| s.start);
+                each(Line {
+                    paragraph,
+                    start,
+                    glyphs: line,
+                    range: byte(line, 0)..byte(after, paragraph.len()),
+                    index: lines,
+                });
                 lines += 1;
                 rest = after;
                 if rest.is_empty() {
                     break;
                 }
             }
+            start += paragraph.len() + 1;
         }
         layout.size = Size::new(layout.size.width.ceil(), lines as f32 * height);
         layout
@@ -185,6 +230,7 @@ impl Fonts {
                 if cluster.replace(info.cluster) != Some(info.cluster) && !shaped.is_empty() {
                     pen += font.tracking;
                 }
+                let left = pen;
                 let offset = Point::new(position.x_offset as f32, -position.y_offset as f32) * unit;
                 let at = Point::new(pen, 0.0) + offset;
                 pen += position.x_advance as f32 * unit;
@@ -195,6 +241,7 @@ impl Fonts {
                         at,
                     },
                     start: range.start + info.cluster as usize,
+                    left,
                     end: pen,
                 });
             }
@@ -338,15 +385,33 @@ mod tests {
     #[test]
     fn the_caret_stops_at_each_letter() {
         let font = font();
+        let line = |text| layout_editable(text, &font, f32::INFINITY, Some(1));
         // The last letter is an "e" with an accent of its own.
-        let text = "fi e\u{301}";
-        let stops = caret_stops(text, &font);
+        let (layout, stops) = line("fi e\u{301}");
         let places = Vec::from_iter(stops.iter().map(|stop| stop.at));
         assert_eq!(places, [0, 1, 2, 3, 6]);
         assert!(stops.is_sorted_by(|a, b| a.x < b.x));
-        let width = layout_text(text, &font, f32::INFINITY, Some(1)).size.width;
-        assert_eq!(stops[4].x.ceil(), width);
-        assert_eq!(caret_stops("", &font), [Stop { at: 0, x: 0.0 }]);
+        assert_eq!(stops[4].x.ceil(), layout.size.width);
+        let start = Stop {
+            at: 0,
+            x: 0.0,
+            line: 0,
+        };
+        assert_eq!(line("").1, [start]);
+    }
+
+    #[test]
+    fn the_caret_goes_to_every_line() {
+        let text = "one two\n\nab";
+        let (_, stops) = layout_editable(text, &font(), 40.0, None);
+        let places = Vec::from_iter(stops.iter().map(|stop| (stop.at, stop.line)));
+        let first = (0..4).map(|at| (at, 0));
+        let second = (4..8).map(|at| (at, 1));
+        let expected = first
+            .chain(second)
+            .chain([(8, 2), (9, 3), (10, 3), (11, 3)]);
+        assert_eq!(places, Vec::from_iter(expected));
+        assert_eq!((stops[4].x, stops[8].x, stops[9].x), (0.0, 0.0, 0.0));
     }
 
     #[test]

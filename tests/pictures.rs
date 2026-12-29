@@ -78,8 +78,9 @@ fn show(name: &str, theme: Theme) {
 fn text_fields() {
     load_font();
     set_theme(Theme::default().font_family("Ubuntu"));
-    let [empty, text, secret, off] =
-        ["", "Several words", "secret", "Disabled"].map(|text| signal(text.to_owned()));
+    let note = "A note that takes\nmore than the two lines that show";
+    let texts = ["", "Several words", "secret", "Disabled", note];
+    let [empty, text, secret, off, note] = texts.map(|text| signal(text.to_owned()));
     let root = move || {
         view! {
             Column(padding: 24, gap: 14, size: Length::Fill) {
@@ -87,18 +88,18 @@ fn text_fields() {
                 TextInput(text)
                 TextInput(secret, secret: true)
                 TextInput(off, enabled: false)
-                Button("Next")
+                TextInput(note, lines: 2)
             }
         }
     };
-    let mut window = TestWindow::new(300, 320, root).with_buffers(1);
+    let mut window = TestWindow::new(300, 350, root).with_buffers(1);
     window.frame(0.0);
     let tab = Key::Named(NamedKey::Tab);
     window.press(tab.clone(), Modifiers::empty());
     window.press(tab, Modifiers::empty());
     let by_word = Modifiers::SHIFT | Modifiers::CONTROL;
     window.press(Key::Named(NamedKey::ArrowLeft), by_word);
-    check("text_fields.png", [300, 320], window);
+    check("text_fields.png", [300, 350], window);
 }
 
 #[test]

@@ -87,12 +87,15 @@ pub(crate) struct TypingArea {
 
 /// The place of the caret, if the focused view takes text.
 pub(crate) fn typing_area() -> Option<TypingArea> {
-    let (caret, secret) = with_tree(|t| {
+    with_tree(|t| {
         let typing = t.nodes[t.focused()?].typing.as_ref()?;
-        Some((typing.caret.clone(), typing.secret))
-    })?;
-    let caret = caret()?;
-    Some(TypingArea { caret, secret })
+        let field = &t.nodes[typing.field];
+        let caret = (typing.caret)(&*field.element)?;
+        Some(TypingArea {
+            caret: caret.translate(t.screen_origin(typing.field)?),
+            secret: typing.secret,
+        })
+    })
 }
 
 /// Returns whether a view used the key.

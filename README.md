@@ -143,7 +143,6 @@ back buffer, as here.
 ## Known limits
 
 - One window per process.
-- Text is typed in single lines only.
 - No accessibility tree.
 - No right-to-left text.
 - Needs a window system; it does not draw to a display directly.

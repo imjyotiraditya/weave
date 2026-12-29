@@ -38,6 +38,10 @@ pub trait Element: Any {
 }
 
 impl dyn Element {
+    pub(crate) fn downcast_ref<E: Element>(&self) -> Option<&E> {
+        (self as &dyn Any).downcast_ref()
+    }
+
     pub(crate) fn downcast_mut<E: Element>(&mut self) -> Option<&mut E> {
         (self as &mut dyn Any).downcast_mut()
     }

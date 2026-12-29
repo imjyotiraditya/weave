@@ -285,6 +285,7 @@ pub struct SliderTokens {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextInputTokens {
+    /// With one line.
     pub height: f32,
     pub padding_x: f32,
     pub radius: f32,
@@ -392,16 +393,22 @@ impl Theme {
     pub(crate) fn font(&self, style: TextStyle) -> Font {
         let token = self.typography.get(style.role);
         let size = style.size.unwrap_or(token.size);
-        let line_height = style
-            .line_height
-            .unwrap_or(token.line_height * size / token.size);
         Font::new(
             &self.typography.family,
             style.weight.unwrap_or(token.weight),
             size,
         )
-        .line_height(line_height)
+        .line_height(self.line_height(style))
         .tracking(token.tracking)
+    }
+
+    /// The distance between lines in `style`.
+    pub(crate) fn line_height(&self, style: TextStyle) -> f32 {
+        let token = self.typography.get(style.role);
+        let size = style.size.unwrap_or(token.size);
+        style
+            .line_height
+            .unwrap_or(token.line_height * size / token.size)
     }
 }
 

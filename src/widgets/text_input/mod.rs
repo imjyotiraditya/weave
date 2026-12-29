@@ -1,4 +1,4 @@
-//! A field to type a line of text into.
+//! A field to type text into.
 
 mod field;
 
@@ -8,21 +8,21 @@ use std::time::{Duration, Instant};
 
 use winit::keyboard::{Key, NamedKey};
 
-use self::field::Field;
+use self::field::{Field, LineMotion};
 use crate::app::clipboard;
 use crate::app::input::{PointerEvent, PointerPhase};
 use crate::app::keyboard::{KeyEvent, Preedit};
 use crate::color::Color;
-use crate::geometry::{Corners, Rect};
+use crate::geometry::Corners;
 use crate::reactive::timer::{Timer, timer};
 use crate::reactive::{Signal, effect, signal};
 use crate::text::editor::{Editor, Motion};
 use crate::theme::theme;
-use crate::tree::style::{Align, Border, Length, Style};
+use crate::tree::style::{Border, Justify, Length, Style};
 use crate::tree::{Invalidate, NodeId, Tree, Typing, assign, bind_element, with_tree};
 use crate::view;
 use crate::views::styled::on_focus;
-use crate::views::{IntoProp, Prop, Row, Stack, View, node_view};
+use crate::views::{Column, IntoProp, Prop, Stack, Styled, View, node_view};
 
 /// Time that the caret shows, and that it does not.
 const BLINK: Duration = Duration::from_millis(530);
@@ -31,7 +31,8 @@ const LAST_BLINK: u32 = 20;
 /// Longest time between the clicks of a double click.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
-/// A field to type a line of text into, bound to the signal that holds it.
+/// A field to type text into, bound to the signal that holds it. It has one line
+/// unless given more.
 ///
 /// ```
 /// # use whiplash::prelude::*;
@@ -41,6 +42,7 @@ const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 ///     Column(gap: 12) {
 ///         TextInput(network, placeholder: "Network", focus: signal(true))
 ///         TextInput(password, placeholder: "Password", secret: true, on_submit: connect)
+///         TextInput(signal(String::new()), placeholder: "Notes", lines: 4)
 ///     }
 /// };
 /// ```
@@ -50,7 +52,6 @@ const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 /// is given.
 pub struct TextInput {
     node: NodeId,
-    field: NodeId,
     typist: Typist,
 }
 
@@ -59,11 +60,15 @@ node_view!(TextInput);
 /// The state of a field.
 #[derive(Clone, Copy)]
 struct Typist {
+    field: NodeId,
     value: Signal<String>,
     editor: Signal<Editor>,
     preedit: Signal<Preedit>,
     secret: Signal<bool>,
     max_length: Signal<usize>,
+    lines: Signal<usize>,
+    /// Where the caret aims for while it goes up and down.
+    aim: Signal<Option<f32>>,
     submit: Signal<Option<Rc<dyn Fn()>>>,
     focused: Signal<bool>,
     /// How often the caret appeared or went since the last change.
@@ -73,9 +78,9 @@ struct Typist {
 
 impl TextInput {
     pub fn new(value: Signal<String>) -> Self {
-        let typist = Typist::new(value);
         let field = Tree::create(Box::new(Field::default()), Style::default());
-        typist.show_in(field);
+        let typist = Typist::new(value, field);
+        typist.show();
 
         let Typist { focused, .. } = typist;
         let border = move || {
@@ -88,41 +93,39 @@ impl TextInput {
             Border::new(1.0, color)
         };
         let row = view! {
-            Row(
+            Column(
                 width: Length::Fill,
-                height: || Length::Px(theme().components.text_input.height),
+                height: move || Length::Px(height(typist.lines.get())),
+                justify: Justify::Center,
                 padding_horizontal: || theme().components.text_input.padding_x,
-                align: Align::Center,
+                padding_vertical: || (height(1) - line_height()) / 2.0,
                 corners: || Corners::all(theme().components.text_input.radius),
                 background: || theme().colors.surface,
                 border: border,
                 highlight: Color::TRANSPARENT,
-                on_pointer: typist.pointer(field),
                 on_key: move |event| typist.key(event),
             ) {
                 Stack(width: Length::Fill, clip: true) { (field) }
             }
         };
         let node = row.node();
+        node.on_pointer(typist.pointer(node));
         on_focus(node, move |now| typist.focus(now));
         with_tree(|t| {
             t.nodes[node].typing = Some(Typing {
                 on_preedit: Rc::new(move |preedit| typist.compose(preedit)),
-                caret: Rc::new(move || caret_in_window(field)),
+                field,
+                caret: |element| Some(element.downcast_ref::<Field>()?.caret()),
                 secret: false,
             });
         });
-        Self {
-            node,
-            field,
-            typist,
-        }
+        Self { node, typist }
     }
 
     /// Shown while there is no text.
     pub fn placeholder(self, text: impl IntoProp<String>) -> Self {
         bind_element(
-            self.field,
+            self.typist.field,
             text.into_prop(),
             Invalidate::Layout,
             |f: &mut Field, v| assign(&mut f.placeholder, v),
@@ -151,24 +154,42 @@ impl TextInput {
         self
     }
 
-    /// Runs `f` when Enter is pressed.
+    /// The number of lines that show at once. With more than one the text wraps,
+    /// Enter starts a new line, and what does not fit scrolls.
+    pub fn lines(self, lines: impl IntoProp<usize>) -> Self {
+        let Self { node, typist, .. } = self;
+        lines.into_prop().forward(typist.lines);
+        effect(move || {
+            let scrolls = typist.lines.get() > 1;
+            with_tree(|t| {
+                t.apply(node, Invalidate::Layout, |n| {
+                    assign(&mut n.style.scroll, scrolls)
+                });
+            });
+        });
+        self
+    }
+
+    /// Runs `f` when Enter is pressed, with Control in a field of several lines.
     pub fn on_submit(self, f: impl Fn() + 'static) -> Self {
         self.typist.submit.set(Some(Rc::new(f)));
         self
     }
 }
 
-/// The caret of `field` in the window.
-fn caret_in_window(field: NodeId) -> Option<Rect> {
-    with_tree(|t| {
-        let origin = t.screen_origin(field)?;
-        let field = t.nodes.get_mut(field)?.element.downcast_mut::<Field>()?;
-        Some(field.caret().translate(origin))
-    })
+fn line_height() -> f32 {
+    let theme = theme();
+    theme.line_height(theme.components.text_input.text)
+}
+
+/// The height of a field that shows this many lines.
+fn height(lines: usize) -> f32 {
+    let more = lines.saturating_sub(1) as f32 * line_height();
+    theme().components.text_input.height + more
 }
 
 impl Typist {
-    fn new(value: Signal<String>) -> Self {
+    fn new(value: Signal<String>, field: NodeId) -> Self {
         let editor = signal(Editor::default());
         effect(move || {
             let text = value.get();
@@ -184,11 +205,14 @@ impl Typist {
             }
         });
         Self {
+            field,
             value,
             editor,
             preedit: signal(Preedit::default()),
             secret: signal(false),
             max_length: signal(usize::MAX),
+            lines: signal(1),
+            aim: signal(None),
             submit: signal(None),
             focused: signal(false),
             blinks,
@@ -196,8 +220,8 @@ impl Typist {
         }
     }
 
-    /// Keeps the element of `field` up to date.
-    fn show_in(self, field: NodeId) {
+    /// Keeps the element that shows the text up to date.
+    fn show(self) {
         fn follow<T: 'static>(
             field: NodeId,
             value: impl Fn() -> T + 'static,
@@ -206,7 +230,12 @@ impl Typist {
         ) {
             bind_element(field, Prop::Dynamic(Rc::new(value)), kind, apply);
         }
-        let Self { editor, blinks, .. } = self;
+        let Self {
+            field,
+            editor,
+            blinks,
+            ..
+        } = self;
         follow(
             field,
             move || editor.with(|e| e.line().clone()),
@@ -218,6 +247,12 @@ impl Typist {
             move || self.preedit.get(),
             Invalidate::Layout,
             |f, v| assign(&mut f.preedit, v),
+        );
+        follow(
+            field,
+            move || self.lines.get(),
+            Invalidate::Layout,
+            |f, v| assign(&mut f.lines, v),
         );
         follow(
             field,
@@ -244,12 +279,32 @@ impl Typist {
         self.editor.update(change);
         let text = self.editor.with_untracked(|e| e.line().text.clone());
         self.value.set_if_changed(text);
+        self.aim.set_if_changed(None);
         self.show_caret();
+        if let Some(node) = with_tree(|t| t.focused()) {
+            with_tree(|t| t.request_reveal(node));
+        }
     }
 
     fn insert(self, text: &str) {
         let limit = self.max_length.get_untracked();
-        self.edit(|e| e.insert(text, limit));
+        let multiline = self.lines.get_untracked() > 1;
+        self.edit(|e| e.insert(text, limit, multiline));
+    }
+
+    /// Moves the caret in the text as it is laid out.
+    fn go_line(self, motion: LineMotion, extend: bool) {
+        let aim = self.aim.get_untracked();
+        let target = with_tree(|t| {
+            let field = t.nodes.get(self.field)?.element.downcast_ref::<Field>()?;
+            Some(field.beside(motion, aim))
+        });
+        if let Some((at, aim)) = target {
+            self.edit(|e| e.place(at, extend));
+            if let LineMotion::By(_) = motion {
+                self.aim.set(Some(aim));
+            }
+        }
     }
 
     fn show_caret(self) {
@@ -296,6 +351,7 @@ impl Typist {
             return self.shortcut(&letter.to_lowercase(), event.modifiers.shift_key());
         }
         let (extend, by_word) = (event.modifiers.shift_key(), event.is_shortcut());
+        let lines = self.lines.get_untracked();
         let step = |letter, word| if by_word { word } else { letter };
         let (back, forward) = (
             step(Motion::Back, Motion::WordBack),
@@ -304,8 +360,19 @@ impl Typist {
         match event.key {
             Key::Named(NamedKey::ArrowLeft) => self.edit(|e| e.go(back, extend)),
             Key::Named(NamedKey::ArrowRight) => self.edit(|e| e.go(forward, extend)),
-            Key::Named(NamedKey::Home) => self.edit(|e| e.go(Motion::Start, extend)),
-            Key::Named(NamedKey::End) => self.edit(|e| e.go(Motion::End, extend)),
+            Key::Named(NamedKey::Home) if by_word => self.edit(|e| e.go(Motion::Start, extend)),
+            Key::Named(NamedKey::End) if by_word => self.edit(|e| e.go(Motion::End, extend)),
+            Key::Named(NamedKey::Home) => self.go_line(LineMotion::Start, extend),
+            Key::Named(NamedKey::End) => self.go_line(LineMotion::End, extend),
+            Key::Named(NamedKey::ArrowUp) if lines > 1 => self.go_line(LineMotion::By(-1), extend),
+            Key::Named(NamedKey::ArrowDown) if lines > 1 => self.go_line(LineMotion::By(1), extend),
+            Key::Named(NamedKey::PageUp) if lines > 1 => {
+                self.go_line(LineMotion::By(1 - lines as isize), extend);
+            }
+            Key::Named(NamedKey::PageDown) if lines > 1 => {
+                self.go_line(LineMotion::By(lines as isize - 1), extend);
+            }
+            Key::Named(NamedKey::Enter) if lines > 1 && !by_word => self.insert("\n"),
             Key::Named(NamedKey::Backspace) => self.edit(|e| e.delete(back)),
             Key::Named(NamedKey::Delete) => self.edit(|e| e.delete(forward)),
             Key::Named(NamedKey::Enter) => {
@@ -347,15 +414,14 @@ impl Typist {
 
     /// Places the caret and selects: by dragging, a word with two clicks and
     /// everything with three.
-    fn pointer(self, field: NodeId) -> impl Fn(PointerEvent) + 'static {
+    fn pointer(self, node: NodeId) -> impl Fn(PointerEvent) + 'static {
         let last = Cell::new(None::<(Instant, usize)>);
         let clicks = Cell::new(0_u32);
         move |event| {
             let at = with_tree(|t| {
-                let node = t.nodes.get_mut(field)?;
-                let padding = (event.size.width - node.size.width) / 2.0;
-                let field = node.element.downcast_mut::<Field>()?;
-                Some(field.byte_at(event.position.x - padding))
+                let inside = t.screen_origin(node)? - t.screen_origin(self.field)?;
+                let field = t.nodes[self.field].element.downcast_ref::<Field>()?;
+                Some(field.byte_at(event.position + inside))
             });
             let Some(at) = at else {
                 return;

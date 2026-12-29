@@ -5,7 +5,7 @@ use std::rc::Rc;
 use super::node::FocusHandler;
 use super::style::Layout;
 use super::{NodeId, Tree, assign, with_tree};
-use crate::geometry::Point;
+use crate::geometry::{Point, Rect};
 
 /// Space left around a node that is scrolled into view.
 const REVEAL_MARGIN: f32 = 8.0;
@@ -32,7 +32,22 @@ impl Tree {
         self.focus.request.is_none() && self.focus.reveal.is_none()
     }
 
-    /// Scrolls every container around the node that is to be shown.
+    /// Scrolls the caret of `id` into view once it is laid out.
+    pub fn request_reveal(&mut self, id: NodeId) {
+        self.focus.reveal = Some(id);
+        self.frame_requested = true;
+    }
+
+    /// The caret of the text that is typed into `id`, before scrolling.
+    fn caret(&self, id: NodeId) -> Option<Rect> {
+        let typing = self.nodes[id].typing.as_ref()?;
+        let field = self.nodes.get(typing.field)?;
+        let caret = (typing.caret)(&*field.element)?;
+        Some(caret.translate(field.rect.origin))
+    }
+
+    /// Scrolls every container that the node to be shown is in, and the node
+    /// itself to its caret.
     pub fn reveal_focus(&mut self) {
         let Some(id) = self.focus.reveal.take() else {
             return;
@@ -40,13 +55,17 @@ impl Tree {
         let Some(node) = self.nodes.get(id) else {
             return;
         };
-        let (rect, mut next) = (node.rect, node.parent);
+        let whole = node.rect;
+        let caret = self.caret(id).unwrap_or(whole);
+        let mut next = Some(id);
         while let Some(parent) = next {
             let node = &self.nodes[parent];
             next = node.parent;
             if !node.style.scroll {
                 continue;
             }
+            let fits = whole.height() <= node.size.height && whole.width() <= node.size.width;
+            let rect = if fits && parent != id { whole } else { caret };
             let start = node.along_scroll(rect.origin - node.rect.origin);
             let length = node.along_scroll(Point::new(rect.width(), rect.height()));
             let view = node.along_scroll(Point::new(node.size.width, node.size.height));

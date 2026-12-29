@@ -22,8 +22,10 @@ pub(crate) type ScrollHandler = Rc<dyn Fn(f32, f32)>;
 /// How a node that text is typed into works with an input method.
 pub(crate) struct Typing {
     pub on_preedit: Rc<dyn Fn(Preedit)>,
-    /// Finds the caret in the window.
-    pub caret: Rc<dyn Fn() -> Option<Rect>>,
+    /// The node that shows the text.
+    pub field: NodeId,
+    /// Finds the caret in the element of `field`, relative to it.
+    pub caret: fn(&dyn Element) -> Option<Rect>,
     /// The text is not to be remembered or shown.
     pub secret: bool,
 }
