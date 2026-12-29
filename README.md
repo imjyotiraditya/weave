@@ -70,7 +70,8 @@ to date. Other threads write to a signal through its `sender()`. The pages of
 | Surfaces | `Card`, `Dialog`, `Divider`, `Progress` |
 | Time | `ticker`, `transition`, `timer`, `Signal::stale_after` |
 
-`cargo run --release --example gallery` shows the widgets. All of them work with
+`cargo run --release --example gallery` shows the widgets, and `languages` an
+interface that changes its language while it runs. All of them work with
 the keyboard: Tab moves the focus. `enabled`, `focus` and `on_key` are properties
 of every view. `Theme::right_to_left` mirrors the interface for languages written
 that way. With the feature `accessibility` screen readers can read and use it;
