@@ -39,10 +39,29 @@ pub use tree::style::{Align, Border, Justify, Layout, Length, Style};
 pub use views::component;
 pub use views::component::Children;
 pub use views::{
-    Canvas, Column, Container, Custom, Fragment, Image, IntoProp, Prop, Row, Spacer, Stack, Styled,
-    Text, View,
+    Canvas, Column, Container, Custom, For, Fragment, Image, IntoProp, Prop, Row, Show, Spacer,
+    Stack, Styled, Text, View,
 };
 
 pub use whiplash_macros::component;
 
 pub use whiplash_macros::view;
+
+#[cfg(test)]
+mod test_layout {
+    use crate::geometry::{Rect, Size};
+    use crate::theme::Theme;
+    use crate::tree::{NodeId, with_tree};
+
+    /// Lays out `root` in a 100x400 viewport and returns the rectangles of
+    /// its children, with fragments flattened.
+    pub fn flow_rects(root: NodeId) -> Vec<Rect> {
+        with_tree(|t| {
+            t.root = Some(root);
+            crate::tree::layout::layout(t, Size::new(100.0, 400.0), &Theme::default());
+            let mut flow = Vec::new();
+            t.flow_children(root, false, &mut flow);
+            flow.iter().map(|&c| t.nodes[c].rect).collect()
+        })
+    }
+}

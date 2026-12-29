@@ -6,18 +6,22 @@ mod canvas;
 pub mod component;
 mod container;
 mod custom;
+mod for_each;
 mod image;
 mod prop;
 mod styled;
 mod text;
+mod when;
 
 pub use canvas::Canvas;
 pub use container::{Column, Fragment, Row, Spacer, Stack};
 pub use custom::Custom;
+pub use for_each::For;
 pub use image::Image;
 pub use prop::{IntoProp, Prop};
 pub use styled::Styled;
 pub use text::Text;
+pub use when::Show;
 
 pub(crate) use container::container;
 pub(crate) use image::ImageElement;
