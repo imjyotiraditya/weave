@@ -39,8 +39,8 @@ pub use tree::style::{Align, Border, Justify, Layout, Length, Style};
 pub use views::component;
 pub use views::component::Children;
 pub use views::{
-    Canvas, Column, Container, Custom, For, Fragment, Image, IntoProp, Prop, Row, Show, Spacer,
-    Stack, Styled, Text, View,
+    Canvas, Column, Container, Custom, For, Fragment, Image, IntoProp, List, Prop, Row, Scroll,
+    Show, Spacer, Stack, Styled, Text, View,
 };
 
 pub use whiplash_macros::component;

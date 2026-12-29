@@ -296,3 +296,134 @@ impl Input {
         !self.flings.is_empty()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graphics::image::Images;
+    use crate::graphics::region::Region;
+    use crate::graphics::scene::Scene;
+    use crate::reactive::signal;
+    use crate::theme::Theme;
+    use crate::view;
+    use crate::views::View;
+    use crate::views::{Column, Scroll, Stack};
+
+    const VIEWPORT: Size = Size::new(200.0, 200.0);
+
+    fn frame(scene: &mut Scene) -> Region {
+        with_tree(|t| {
+            let theme = Theme::default();
+            crate::tree::layout::layout(t, VIEWPORT, &theme);
+            scene.update(t, &theme, crate::Color::WHITE)
+        })
+    }
+
+    fn scene() -> Scene {
+        let mut scene = Scene::new(Images::new(1024), false);
+        scene.resize(VIEWPORT, 1.0);
+        frame(&mut scene);
+        scene
+    }
+
+    /// Whether `region` is one rectangle around `y0..y1` of the button column,
+    /// give or take the smooth edges.
+    fn covers(region: &Region, y0: f32, y1: f32) -> bool {
+        matches!(region.rects(), [r] if (r.y() - y0).abs() <= 1.0 && (r.bottom() - y1).abs() <= 1.0)
+    }
+
+    #[test]
+    fn a_click_repaints_only_what_it_changed() {
+        let count = signal(0);
+        let color = move || {
+            if count.get() % 2 == 0 {
+                crate::Color::BLACK
+            } else {
+                crate::Color::WHITE
+            }
+        };
+        let root = view! {
+            Column(padding: 10, gap: 10) {
+                Stack(size: 50, on_click: move || count.update(|c| *c += 1))
+                Stack(size: 20, background: color)
+            }
+        }
+        .node();
+        with_tree(|t| t.root = Some(root));
+        let mut scene = scene();
+
+        let mut input = Input::default();
+        input.pointer_down(Point::new(30.0, 30.0));
+        // The press highlight covers the button only.
+        assert!(covers(&frame(&mut scene), 10.0, 60.0));
+
+        input.pointer_up(Point::new(30.0, 30.0));
+        assert_eq!(count.get_untracked(), 1);
+        // Released button plus the recoloured indicator below it.
+        assert!(covers(&frame(&mut scene), 10.0, 90.0));
+        assert!(frame(&mut scene).is_empty(), "nothing changed since");
+    }
+
+    #[test]
+    fn dragging_past_the_slop_scrolls_and_cancels_the_press() {
+        let clicks = signal(0);
+        let id = view! {
+            Scroll(height: 100) {
+                for _row in 0..10 {
+                    Stack(size: 40, on_click: move || clicks.update(|c| *c += 1))
+                }
+            }
+        }
+        .node();
+        with_tree(|t| t.root = Some(id));
+        scene();
+
+        let mut input = Input::default();
+        input.pointer_down(Point::new(10.0, 90.0));
+        input.pointer_move(Point::new(10.0, 60.0));
+        input.pointer_up(Point::new(10.0, 60.0));
+        assert_eq!(clicks.get_untracked(), 0);
+        assert_eq!(with_tree(|t| t.nodes[id].scroll.y), 30.0);
+    }
+
+    #[test]
+    fn a_cancelled_touch_is_not_a_click() {
+        let clicks = signal(0);
+        let root = view! {
+            Stack(size: 200) {
+                Stack(size: 20, on_click: move || clicks.update(|n| *n += 1))
+            }
+        }
+        .node();
+        with_tree(|t| t.root = Some(root));
+        scene();
+        let mut input = Input::default();
+        input.pointer_down(Point::new(5.0, 5.0));
+        input.pointer_cancel(Point::new(5.0, 5.0));
+        input.pointer_up(Point::new(5.0, 5.0));
+        assert_eq!(clicks.get(), 0);
+    }
+
+    #[test]
+    fn a_translated_view_is_touched_where_it_shows() {
+        let clicks = signal(0);
+        let at = signal(Point::ZERO);
+        let root = view! {
+            Stack(size: 200) {
+                Stack(size: 20, translate: at) {
+                    Stack(size: 20, on_click: move || clicks.update(|n| *n += 1))
+                }
+            }
+        }
+        .node();
+        with_tree(|t| t.root = Some(root));
+        scene();
+        at.set(Point::new(100.0, 0.0));
+        let mut input = Input::default();
+        for x in [10.0, 110.0] {
+            input.pointer_down(Point::new(x, 10.0));
+            input.pointer_up(Point::new(x, 10.0));
+        }
+        assert_eq!(clicks.get(), 1);
+    }
+}
