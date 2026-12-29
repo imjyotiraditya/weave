@@ -1,5 +1,7 @@
 //! The window and the frames drawn on it.
 
+#[cfg(all(target_os = "linux", feature = "wayland"))]
+use std::cell::OnceCell;
 use std::num::NonZeroU32;
 use std::path::Path;
 use std::rc::Rc;
@@ -10,6 +12,8 @@ use winit::event_loop::ActiveEventLoop;
 use winit::window::{Fullscreen, ImePurpose, Window, WindowAttributes};
 
 use crate::app::keyboard::TypingArea;
+#[cfg(all(target_os = "linux", feature = "wayland"))]
+use crate::app::text_input_v1::TextInput;
 use crate::app::{App, Place};
 use crate::color::Color;
 use crate::error::Error;
@@ -39,6 +43,9 @@ pub(crate) struct Screen {
     scale: f32,
     /// What the input method was last told.
     typing: Option<TypingArea>,
+    /// Connected when text is first typed.
+    #[cfg(all(target_os = "linux", feature = "wayland"))]
+    text_input: OnceCell<Option<TextInput>>,
     /// Overrides the window's own scale.
     fixed_scale: Option<f32>,
     vsync: bool,
@@ -97,6 +104,8 @@ impl Screen {
             size: [1; 2],
             scale: 1.0,
             typing: None,
+            #[cfg(all(target_os = "linux", feature = "wayland"))]
+            text_input: OnceCell::new(),
             fixed_scale: app.scale,
             vsync: app.vsync,
             fresh: true,
@@ -203,11 +212,23 @@ impl Screen {
     /// Tells the input method, such as a keyboard on the screen, where text is
     /// typed, or that none is.
     pub fn type_at(&mut self, area: Option<TypingArea>) {
-        let before = std::mem::replace(&mut self.typing, area);
-        if area == before {
+        #[cfg(all(target_os = "linux", feature = "wayland"))]
+        {
+            if area.is_some() {
+                self.text_input
+                    .get_or_init(|| TextInput::connect(&self.window));
+            }
+            if let Some(Some(text_input)) = self.text_input.get_mut() {
+                // From logical pixels to those of the surface.
+                let scale = self.scale / self.window.scale_factor() as f32;
+                text_input.type_at(area.as_ref(), scale);
+            }
+        }
+        let before = std::mem::replace(&mut self.typing, area.clone());
+        if self.typing == before {
             return;
         }
-        if let Some(TypingArea { caret, secret }) = area {
+        if let Some(TypingArea { caret, secret, .. }) = area {
             let caret = caret.scale(self.scale);
             let position = PhysicalPosition::new(caret.x(), caret.y());
             let size = PhysicalSize::new(caret.width(), caret.height());
@@ -220,6 +241,15 @@ impl Screen {
         }
         if area.is_some() != before.is_some() {
             self.window.set_ime_allowed(area.is_some());
+        }
+    }
+
+    /// Tells the input method again, which may have served another window.
+    pub fn forget_typing(&mut self) {
+        self.typing = None;
+        #[cfg(all(target_os = "linux", feature = "wayland"))]
+        if let Some(Some(text_input)) = self.text_input.get_mut() {
+            text_input.forget();
         }
     }
 

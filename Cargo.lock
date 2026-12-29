@@ -2282,6 +2282,8 @@ dependencies = [
  "softbuffer",
  "unicode-linebreak",
  "unicode-segmentation",
+ "wayland-client",
+ "wayland-protocols",
  "whiplash-macros",
  "winit",
  "zeno",

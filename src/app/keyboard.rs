@@ -28,6 +28,20 @@ pub(crate) struct Preedit {
     pub text: String,
     /// The byte of `text` that the caret is before.
     pub caret: usize,
+    /// Written if composing ends without a word from the input method.
+    pub fallback: String,
+}
+
+/// What an input method does besides writing text.
+pub(crate) enum Compose {
+    Show(Preedit),
+    /// Deletes this many bytes from `index` on, which counts from the start of
+    /// the text, or if negative from the caret.
+    #[allow(dead_code, reason = "only some Wayland compositors ask for it")]
+    Delete {
+        index: isize,
+        bytes: usize,
+    },
 }
 
 impl KeyEvent {
@@ -65,24 +79,29 @@ impl KeyEvent {
     }
 }
 
-/// Shows what an input method is composing in the focused view.
-pub(crate) fn send_preedit(preedit: Preedit) {
-    let show = with_tree(|t| {
+/// Passes on to the focused view what an input method does.
+pub(crate) fn compose(change: Compose) {
+    let handler = with_tree(|t| {
         let typing = t.nodes[t.focused()?].typing.as_ref()?;
-        Some(typing.on_preedit.clone())
+        Some(typing.on_compose.clone())
     });
-    if let Some(show) = show {
-        show(preedit);
+    if let Some(handler) = handler {
+        handler(change);
     }
 }
 
-/// Where text is being typed.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// Where text is being typed, as input methods need to know it.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypingArea {
     /// The caret, in the window.
     pub caret: Rect,
     /// The text is not to be remembered or shown.
     pub secret: bool,
+    /// The end of the text before the caret, without what is being composed.
+    pub before: String,
+    /// The byte of the text that `before` starts at.
+    pub before_start: usize,
+    pub composing: bool,
 }
 
 /// The place of the caret, if the focused view takes text.
@@ -90,11 +109,9 @@ pub(crate) fn typing_area() -> Option<TypingArea> {
     with_tree(|t| {
         let typing = t.nodes[t.focused()?].typing.as_ref()?;
         let field = &t.nodes[typing.field];
-        let caret = (typing.caret)(&*field.element)?;
-        Some(TypingArea {
-            caret: caret.translate(t.screen_origin(typing.field)?),
-            secret: typing.secret,
-        })
+        let mut area = (typing.area)(&*field.element)?;
+        area.caret = area.caret.translate(t.screen_origin(typing.field)?);
+        Some(area)
     })
 }
 

@@ -6,7 +6,7 @@ use super::NodeId;
 use super::element::Element;
 use super::style::{Layout, Style};
 use crate::app::input::PointerEvent;
-use crate::app::keyboard::{KeyEvent, Preedit};
+use crate::app::keyboard::{Compose, KeyEvent, TypingArea};
 use crate::geometry::{Constraints, Point, Rect, Size};
 use crate::graphics::scene::Painted;
 
@@ -21,13 +21,11 @@ pub(crate) type ScrollHandler = Rc<dyn Fn(f32, f32)>;
 
 /// How a node that text is typed into works with an input method.
 pub(crate) struct Typing {
-    pub on_preedit: Rc<dyn Fn(Preedit)>,
+    pub on_compose: Rc<dyn Fn(Compose)>,
     /// The node that shows the text.
     pub field: NodeId,
-    /// Finds the caret in the element of `field`, relative to it.
-    pub caret: fn(&dyn Element) -> Option<Rect>,
-    /// The text is not to be remembered or shown.
-    pub secret: bool,
+    /// Describes what is typed in the element of `field`, relative to it.
+    pub area: fn(&dyn Element) -> Option<TypingArea>,
 }
 
 /// Space between a node and the line around it that shows the focus.

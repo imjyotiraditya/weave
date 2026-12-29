@@ -42,8 +42,8 @@ impl Tree {
     fn caret(&self, id: NodeId) -> Option<Rect> {
         let typing = self.nodes[id].typing.as_ref()?;
         let field = self.nodes.get(typing.field)?;
-        let caret = (typing.caret)(&*field.element)?;
-        Some(caret.translate(field.rect.origin))
+        let area = (typing.area)(&*field.element)?;
+        Some(area.caret.translate(field.rect.origin))
     }
 
     /// Scrolls every container that the node to be shown is in, and the node

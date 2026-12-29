@@ -11,7 +11,7 @@ use winit::keyboard::{Key, NamedKey};
 use self::field::{Field, LineMotion};
 use crate::app::clipboard;
 use crate::app::input::{PointerEvent, PointerPhase};
-use crate::app::keyboard::{KeyEvent, Preedit};
+use crate::app::keyboard::{Compose, KeyEvent, Preedit};
 use crate::color::Color;
 use crate::geometry::Corners;
 use crate::reactive::timer::{Timer, timer};
@@ -113,10 +113,9 @@ impl TextInput {
         on_focus(node, move |now| typist.focus(now));
         with_tree(|t| {
             t.nodes[node].typing = Some(Typing {
-                on_preedit: Rc::new(move |preedit| typist.compose(preedit)),
+                on_compose: Rc::new(move |change| typist.compose(change)),
                 field,
-                caret: |element| Some(element.downcast_ref::<Field>()?.caret()),
-                secret: false,
+                area: |element| Some(element.downcast_ref::<Field>()?.typing_area()),
             });
         });
         Self { node, typist }
@@ -135,16 +134,7 @@ impl TextInput {
 
     /// Shows dots in place of the letters and keeps the text from being copied.
     pub fn secret(self, secret: impl IntoProp<bool>) -> Self {
-        let Self { node, typist, .. } = self;
-        secret.into_prop().forward(typist.secret);
-        effect(move || {
-            let secret = typist.secret.get();
-            with_tree(|t| {
-                if let Some(typing) = t.nodes.get_mut(node).and_then(|n| n.typing.as_mut()) {
-                    typing.secret = secret;
-                }
-            });
-        });
+        secret.into_prop().forward(self.typist.secret);
         self
     }
 
@@ -281,9 +271,10 @@ impl Typist {
         self.value.set_if_changed(text);
         self.aim.set_if_changed(None);
         self.show_caret();
-        if let Some(node) = with_tree(|t| t.focused()) {
-            with_tree(|t| t.request_reveal(node));
-        }
+        with_tree(|t| match t.focused() {
+            Some(node) if self.focused.get_untracked() => t.request_reveal(node),
+            _ => {}
+        });
     }
 
     fn insert(self, text: &str) {
@@ -316,12 +307,31 @@ impl Typist {
 
     fn focus(self, focused: bool) {
         self.focused.set(focused);
-        self.preedit.set_if_changed(Preedit::default());
+        self.settle();
         self.blinking.stop();
         self.show_caret();
     }
 
-    fn compose(self, preedit: Preedit) {
+    /// Ends composing, and keeps what the input method wants to be kept.
+    fn settle(self) {
+        let Preedit { fallback, .. } = self.preedit.get_untracked();
+        self.preedit.set_if_changed(Preedit::default());
+        if !fallback.is_empty() {
+            self.insert(&fallback);
+        }
+    }
+
+    fn compose(self, change: Compose) {
+        let preedit = match change {
+            Compose::Show(preedit) => preedit,
+            Compose::Delete { index, bytes } => {
+                return self.edit(|e| {
+                    let from_caret = e.line().caret.saturating_add_signed(index);
+                    let start = usize::try_from(index).unwrap_or(from_caret);
+                    e.delete_range(start..start.saturating_add(bytes));
+                });
+            }
+        };
         let selected = self
             .editor
             .with_untracked(|e| !e.line().selection().is_empty());
@@ -433,7 +443,7 @@ impl Typist {
                         there == at && now.duration_since(then) < DOUBLE_CLICK
                     });
                     clicks.set(if again { clicks.get() + 1 } else { 1 });
-                    self.preedit.set_if_changed(Preedit::default());
+                    self.settle();
                     self.edit(|e| match clicks.get() {
                         1 => e.place(at, false),
                         2 => e.select_word(at),

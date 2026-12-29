@@ -71,7 +71,8 @@ to date. Other threads write to a signal through its `sender()`. The pages of
 
 `cargo run --release --example gallery` shows the widgets. All of them work with
 the keyboard: Tab moves the focus. `enabled`, `focus` and `on_key` are properties
-of every view.
+of every view. On Wayland a keyboard on the screen can type, through version 1 or
+3 of the text input protocol.
 
 ## Platforms
 

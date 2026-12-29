@@ -13,7 +13,7 @@ use winit::window::WindowId;
 
 use crate::app::frame::advance;
 use crate::app::input::{Input, WHEEL_LINE};
-use crate::app::keyboard::{KeyEvent, Preedit, send_key, send_preedit, typing_area};
+use crate::app::keyboard::{Compose, KeyEvent, Preedit, compose, send_key, typing_area};
 use crate::app::window::Screen;
 use crate::app::{App, CAPTURE, QUIT};
 use crate::error::Error;
@@ -262,6 +262,9 @@ impl ApplicationHandler<Wake> for Handler {
     }
 
     fn exiting(&mut self, _: &ActiveEventLoop) {
+        if let Some(screen) = &mut self.screen {
+            screen.type_at(None);
+        }
         #[cfg(feature = "clipboard")]
         super::clipboard::disconnect();
     }
@@ -294,6 +297,10 @@ impl Handler {
                 sender::apply_sent();
             }
             WindowEvent::RedrawRequested => self.frame(event_loop),
+            WindowEvent::Focused(true) => {
+                screen.forget_typing();
+                screen.window.request_redraw();
+            }
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
             WindowEvent::KeyboardInput { event, .. } => {
                 let event = KeyEvent {
@@ -317,12 +324,16 @@ impl Handler {
                 Ime::Enabled => {}
                 Ime::Preedit(text, caret) => {
                     let caret = caret.map_or(text.len(), |(_, end)| end);
-                    send_preedit(Preedit { text, caret });
+                    compose(Compose::Show(Preedit {
+                        text,
+                        caret,
+                        ..Preedit::default()
+                    }));
                 }
                 Ime::Commit(text) => {
                     send_key(&KeyEvent::composed(text));
                 }
-                Ime::Disabled => send_preedit(Preedit::default()),
+                Ime::Disabled => compose(Compose::Show(Preedit::default())),
             }),
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = screen.logical(position);

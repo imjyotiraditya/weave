@@ -37,6 +37,12 @@ impl Line {
         &self.text[self.selection()]
     }
 
+    /// The bytes before the caret, of which there are up to `most`.
+    pub fn before_caret(&self, most: usize) -> Range<usize> {
+        self.text
+            .ceil_char_boundary(self.caret.saturating_sub(most))..self.caret
+    }
+
     fn target(&self, motion: Motion) -> usize {
         let (text, at) = (&self.text[..], self.caret);
         let mut cursor = GraphemeCursor::new(at, text.len(), true);
@@ -187,6 +193,13 @@ impl Editor {
         }
     }
 
+    /// Deletes the bytes `range`, and what remains of the characters they are in.
+    pub fn delete_range(&mut self, range: Range<usize>) {
+        self.place(range.start, false);
+        self.place(range.end, true);
+        self.delete_selected();
+    }
+
     fn replace(&mut self, range: Range<usize>, with: &str, change: Change) {
         if self.open != Some(change) || change == Change::Other {
             if self.undo.len() == MOST_STEPS {
@@ -246,6 +259,18 @@ mod tests {
 
     fn state(editor: &Editor) -> (&str, Range<usize>) {
         (&editor.line.text, editor.line.selection())
+    }
+
+    #[test]
+    fn input_methods_know_and_delete_parts() {
+        let mut e = editor("नमस्ते");
+        e.place(6, false);
+        assert_eq!(e.line().before_caret(100), 0..6);
+        assert_eq!(e.line().before_caret(4), 3..6);
+        e.delete_range(3..6);
+        assert_eq!(state(&e), ("नस्ते", 3..3));
+        e.delete_range(3..100);
+        assert_eq!(state(&e), ("न", 3..3));
     }
 
     #[test]

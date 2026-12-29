@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::app::keyboard::Preedit;
+use crate::app::keyboard::{Preedit, TypingArea};
 use crate::geometry::{Point, Rect, Size};
 use crate::graphics::paint::PaintContext;
 use crate::text::editor::Line;
@@ -17,6 +17,10 @@ const FALLBACK_WIDTH: f32 = 200.0;
 const CARET_WIDTH: f32 = 1.5;
 /// Stands for each letter of a secret text.
 const MASK: &str = "\u{2022}";
+
+/// Bytes before the caret that input methods are told at most, far less than
+/// fit into a message on Wayland.
+const CONTEXT: usize = 1000;
 
 /// A step to another line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,8 +122,20 @@ impl Field {
         (at, aim)
     }
 
+    /// What an input method needs to know.
+    pub fn typing_area(&self) -> TypingArea {
+        let before = self.line.before_caret(CONTEXT);
+        TypingArea {
+            caret: self.caret(),
+            secret: self.secret,
+            before_start: before.start,
+            before: self.line.text[before].to_owned(),
+            composing: !self.preedit.text.is_empty(),
+        }
+    }
+
     /// The caret, relative to the field.
-    pub fn caret(&self) -> Rect {
+    fn caret(&self) -> Rect {
         let stop = self.stop(self.shown_caret());
         let y = stop.line as f32 * self.line_height;
         Rect::new(stop.x - self.scrolled, y, CARET_WIDTH, self.line_height)

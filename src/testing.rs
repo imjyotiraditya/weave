@@ -20,7 +20,7 @@
 //! ```
 
 use crate::app::input::Input;
-use crate::app::keyboard::{KeyEvent, Preedit, send_key, send_preedit};
+use crate::app::keyboard::{Compose, KeyEvent, Preedit, compose, send_key};
 use crate::app::{advance, clipboard};
 use crate::geometry::{Point, Rect, Size};
 use crate::graphics::batch::Batches;
@@ -236,13 +236,14 @@ impl TestWindow {
         let shown = Preedit {
             text: text.to_owned(),
             caret: text.len(),
+            ..Preedit::default()
         };
-        batch(|| send_preedit(shown));
+        batch(|| compose(Compose::Show(shown)));
     }
 
     /// Writes `text` as an input method does once it is composed.
     pub fn write(&mut self, text: &str) -> bool {
-        batch(|| send_preedit(Preedit::default()));
+        batch(|| compose(Compose::Show(Preedit::default())));
         batch(|| send_key(&KeyEvent::composed(text.to_owned())))
     }
 

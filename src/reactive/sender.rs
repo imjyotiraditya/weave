@@ -54,6 +54,33 @@ pub(crate) fn on_send(wake: impl Fn() + Send + 'static) {
     lock(&QUEUE).wake = Some(Box::new(wake));
 }
 
+/// Runs `f` on the UI thread, after everything that was sent before.
+#[cfg(all(target_os = "linux", feature = "wayland"))]
+pub(crate) fn run_on_ui(f: impl FnOnce() + Send + 'static) {
+    struct Once<F>(Mutex<Option<F>>);
+
+    impl<F: FnOnce() + Send> Apply for Once<F> {
+        fn apply(&self) {
+            let f = lock(&self.0).take();
+            if let Some(f) = f {
+                f();
+            }
+        }
+    }
+
+    push(Arc::new(Once(Mutex::new(Some(f)))));
+}
+
+fn push(slot: Arc<dyn Apply>) {
+    let mut queue = lock(&QUEUE);
+    queue.slots.push(slot);
+    if queue.slots.len() == 1
+        && let Some(wake) = &queue.wake
+    {
+        wake();
+    }
+}
+
 /// Applies what other threads have sent, as one update.
 pub(crate) fn apply_sent() {
     thread_local! {
@@ -89,16 +116,9 @@ impl<T> Clone for SignalSender<T> {
 
 impl<T: Send + 'static> SignalSender<T> {
     pub fn send(&self, value: T) {
-        if lock(&self.slot.value).replace(value).is_some() {
-            // Already in the queue.
-            return;
-        }
-        let mut queue = lock(&QUEUE);
-        queue.slots.push(self.slot.clone());
-        if queue.slots.len() == 1
-            && let Some(wake) = &queue.wake
-        {
-            wake();
+        // A value that was there is in the queue already.
+        if lock(&self.slot.value).replace(value).is_none() {
+            push(self.slot.clone());
         }
     }
 }

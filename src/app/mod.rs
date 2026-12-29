@@ -5,6 +5,8 @@ mod frame;
 mod handler;
 pub(crate) mod input;
 pub(crate) mod keyboard;
+#[cfg(all(target_os = "linux", feature = "wayland"))]
+mod text_input_v1;
 mod window;
 
 use std::cell::{Cell, RefCell};
