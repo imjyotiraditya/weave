@@ -1,0 +1,7 @@
+[package]
+name = "whiplash"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "A small declarative GUI toolkit for desktops and embedded Linux"
+license = "MIT OR Apache-2.0"
