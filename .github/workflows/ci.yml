@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTDOCFLAGS: -D warnings
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: cargo clippy --no-default-features --features opengl,wayland -- -D warnings
+      - run: cargo clippy --no-default-features --features software,x11 -- -D warnings
+      - run: cargo doc --workspace --no-deps --all-features
+
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # The oldest version supported and the newest.
+        rust: ["1.95", stable]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.rust }}
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace --all-features
+      - run: cargo test --all-features --release --test budget
+
+  device:
+    # What an embedded Linux image builds.
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+      - run: cargo build --release --target aarch64-unknown-linux-gnu --no-default-features --features opengl,wayland --example gallery
+      - run: cargo build --release --target aarch64-unknown-linux-gnu --no-default-features --features opengl,x11 --example gallery
+      - run: cargo build --release --target aarch64-unknown-linux-gnu --no-default-features --features software,wayland --example gallery
+
+  window-systems:
+    # Opens a window on each and keeps a picture of it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y weston xvfb time fonts-noto-core libegl1 libgles2 libgl1-mesa-dri libglx-mesa0 libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2
+      - run: |
+          for renderer in opengl software; do
+            for system in wayland x11; do
+              cargo build --release --no-default-features --features $renderer,$system --example gallery
+              cp target/release/examples/gallery gallery-$renderer-$system
+            done
+          done
+      - name: X11
+        run: |
+          for renderer in opengl software; do
+            WHIPLASH_SCREENSHOT=$renderer-x11.png WHIPLASH_SCREENSHOT_FRAME=30 WHIPLASH_DEBUG_DAMAGE=1 \
+              timeout 60 xvfb-run -a -s "-screen 0 1280x1024x24" \
+              /usr/bin/time -f "$renderer, X11: %M KB at most" ./gallery-$renderer-x11 2>&1 | tail -4
+            test -s $renderer-x11.png
+          done
+      - name: Wayland
+        run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          weston --backend=headless --renderer=gl --width=1280 --height=1024 --idle-time=0 --socket=test &
+          sleep 3
+          for renderer in opengl software; do
+            WAYLAND_DISPLAY=test WHIPLASH_SCREENSHOT=$renderer-wayland.png WHIPLASH_SCREENSHOT_FRAME=30 WHIPLASH_DEBUG_DAMAGE=1 \
+              timeout 60 /usr/bin/time -f "$renderer, Wayland: %M KB at most" ./gallery-$renderer-wayland 2>&1 | tail -4
+            test -s $renderer-wayland.png
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: "*.png"
+
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
