@@ -47,6 +47,30 @@ testing = []
 [dev-dependencies]
 epaint_default_fonts = "0.38"
 
+[[test]]
+name = "budget"
+required-features = ["testing"]
+
+[[test]]
+name = "components"
+required-features = ["testing"]
+
+[[test]]
+name = "partial_redraw"
+required-features = ["testing"]
+
+[[test]]
+name = "pictures"
+required-features = ["testing"]
+
+[[test]]
+name = "robustness"
+required-features = ["testing"]
+
+# The tests draw in software.
+[profile.test]
+opt-level = 1
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

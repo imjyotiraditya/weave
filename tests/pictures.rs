@@ -1,0 +1,83 @@
+//! Compares what is drawn with pictures that were checked by eye.
+//!
+//! `WHIPLASH_UPDATE_PICTURES=1 cargo test --all-features --test pictures` replaces
+//! them.
+
+mod common;
+
+use std::path::Path;
+
+use common::load_font;
+use whiplash::prelude::*;
+use whiplash::testing::TestWindow;
+
+fn check(name: &str, [width, height]: [u32; 2], mut window: TestWindow) {
+    window.frame(0.0);
+    let pixels = window.pixels();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/pictures")
+        .join(name);
+    if std::env::var_os("WHIPLASH_UPDATE_PICTURES").is_some() {
+        image::save_buffer(&path, &pixels, width, height, image::ColorType::Rgba8)
+            .expect("the picture can be written");
+        return;
+    }
+    let expected = image::open(&path).expect("the picture exists").into_rgba8();
+    assert_eq!(expected.dimensions(), (width, height));
+    // Another processor may round a colour the other way.
+    let differs = |(a, b): (&u8, &u8)| a.abs_diff(*b) > 2;
+    let wrong = expected
+        .iter()
+        .zip(&pixels)
+        .filter(|&(a, b)| differs((a, b)));
+    let wrong = wrong.count();
+    assert_eq!(wrong, 0, "{name}: {wrong} values differ");
+}
+
+fn widgets() -> Column {
+    let (on, off) = (signal(true), signal(false));
+    let level = signal(0.4_f32);
+    let mode = signal(1);
+    view! {
+        Column(padding: 24, gap: 14, size: Length::Fill) {
+            Text("Headline", style: TextRole::Headline)
+            Text("Body text that is long enough to need a second line in this window.")
+            Row(gap: 10, align: Align::Center) {
+                Button("Primary")
+                Button("Secondary", kind: ButtonKind::Secondary)
+                Button("Disabled", enabled: false)
+            }
+            Row(gap: 10, align: Align::Center) {
+                Switch(on)
+                Switch(off)
+                Chip("Selected", selected: true)
+                Chip("Neutral")
+            }
+            Slider(level)
+            Segmented(mode, options: [(0, "Low"), (1, "Medium"), (2, "High")])
+            Divider()
+            Card(elevation: 6) { Text("A raised card", style: TextRole::Title) }
+        }
+    }
+}
+
+fn show(name: &str, theme: Theme) {
+    load_font();
+    set_theme(theme.font_family("Ubuntu"));
+    let size = [400, 480];
+    check(
+        name,
+        size,
+        TestWindow::new(size[0], size[1], widgets).with_buffers(1),
+    );
+}
+
+#[test]
+fn widgets_in_the_light_theme() {
+    show("light.png", Theme::default());
+}
+
+#[test]
+fn widgets_in_the_dark_theme() {
+    show("dark.png", Theme::dark());
+}
