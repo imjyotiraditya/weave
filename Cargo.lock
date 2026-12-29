@@ -525,7 +525,17 @@ dependencies = [
  "skrifa",
  "slotmap",
  "unicode-linebreak",
+ "whiplash-macros",
  "zeno",
+]
+
+[[package]]
+name = "whiplash-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
 ]
 
 [[package]]

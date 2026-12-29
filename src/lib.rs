@@ -1,5 +1,8 @@
 //! Whiplash is a declarative GUI toolkit for Rust.
 
+// The macros name this crate, and it uses them itself.
+extern crate self as whiplash;
+
 mod app;
 mod color;
 mod easing;
@@ -33,3 +36,7 @@ pub use tree::NodeId;
 pub use tree::element::Element;
 pub use tree::style::{Align, Border, Justify, Layout, Length, Style};
 pub use views::{Container, IntoProp, Prop, Styled, View};
+
+pub use whiplash_macros::component;
+
+pub use whiplash_macros::view;

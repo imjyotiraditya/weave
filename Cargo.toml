@@ -1,3 +1,6 @@
+[workspace]
+members = ["macros"]
+
 [package]
 name = "whiplash"
 version = "0.1.0"
@@ -14,6 +17,7 @@ resvg = { version = "0.50", optional = true, default-features = false }
 skrifa = { version = "0.49", default-features = false, features = ["std"] }
 slotmap = "1"
 unicode-linebreak = "0.1.5"
+whiplash-macros = { version = "0.1.0", path = "macros" }
 zeno = "0.3.3"
 
 [features]
