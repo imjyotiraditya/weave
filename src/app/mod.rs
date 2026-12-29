@@ -50,6 +50,22 @@ pub(crate) enum Place {
 }
 
 /// An application window showing one root view.
+///
+/// ```no_run
+/// use whiplash::prelude::*;
+///
+/// fn main() -> Result<(), whiplash::Error> {
+///     App::new("Counter").size(480.0, 320.0).run(|| {
+///         let count = signal(0);
+///         view! {
+///             Column(padding: 24, gap: 16) {
+///                 Text("Pressed {count} times")
+///                 Button("Press", on_click: move || count.update(|c| *c += 1))
+///             }
+///         }
+///     })
+/// }
+/// ```
 pub struct App {
     pub(crate) title: String,
     pub(crate) size: Size,

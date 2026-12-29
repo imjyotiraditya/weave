@@ -30,6 +30,13 @@ pub struct Timer {
 }
 
 /// Creates a stopped [`Timer`] owned by the current scope.
+///
+/// ```no_run
+/// # use std::time::Duration;
+/// # use whiplash::prelude::*;
+/// let seconds = signal(0);
+/// timer(move || seconds.update(|s| *s += 1)).repeat(Duration::from_secs(1));
+/// ```
 pub fn timer(action: impl FnMut() + 'static) -> Timer {
     let id = TIMERS.with_borrow_mut(|t| {
         t.insert(Slot {
@@ -103,6 +110,15 @@ pub(crate) fn run_due(now: Instant) {
 impl<T: 'static> Signal<T> {
     /// Whether the signal has not been written for `limit`, to show that a
     /// data source went silent. Writing the same value again counts.
+    ///
+    /// ```no_run
+    /// # use std::time::Duration;
+    /// # use whiplash::prelude::*;
+    /// # let speed = signal(0);
+    /// let lost = speed.stale_after(Duration::from_millis(500));
+    /// let shown = move || if lost.get() { "--".to_owned() } else { speed.get().to_string() };
+    /// view! { Text(shown) };
+    /// ```
     pub fn stale_after(&self, limit: Duration) -> Signal<bool> {
         let source = *self;
         let stale = signal(false);

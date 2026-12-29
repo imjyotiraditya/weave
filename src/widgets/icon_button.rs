@@ -14,6 +14,14 @@ use crate::widgets::Icon;
 
 /// A round button showing an icon. Giving it `selected` makes it a toggle,
 /// shown in the accent colours while on.
+///
+/// ```no_run
+/// # use whiplash::prelude::*;
+/// let muted = signal(false);
+/// view! {
+///     IconButton("icons/mute.png", selected: muted, on_click: move || muted.update(|m| *m = !*m))
+/// };
+/// ```
 pub struct IconButton {
     node: NodeId,
     kind: Signal<ButtonKind>,

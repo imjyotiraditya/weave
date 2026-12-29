@@ -42,6 +42,18 @@ impl IntoProp<ButtonKind> for ButtonKind {
 }
 
 /// A button with a text label.
+///
+/// ```
+/// # use whiplash::prelude::*;
+/// # let saved = signal(false);
+/// view! {
+///     Row(gap: 8) {
+///         Button("Save", on_click: move || saved.set(true))
+///         Button("Undo", kind: ButtonKind::Secondary, enabled: saved,
+///                on_click: move || saved.set(false))
+///     }
+/// };
+/// ```
 pub struct Button {
     node: NodeId,
     kind: Signal<ButtonKind>,

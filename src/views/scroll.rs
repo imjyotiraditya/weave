@@ -73,6 +73,18 @@ node_widget!(
     /// A scrolling column of rows of equal height, of which only those in view
     /// exist. Its cost does not depend on the number of rows.
     ///
+    /// ```
+    /// use whiplash::prelude::*;
+    ///
+    /// fn contacts(names: Signal<Vec<String>>) -> impl View {
+    ///     let row = move |i| {
+    ///         let name = move || names.with(|names| names.get(i).cloned().unwrap_or_default());
+    ///         view! { Text(name) }
+    ///     };
+    ///     view! { List(move || names.with(Vec::len), 48.0, row, size: Length::Fill) }
+    /// }
+    /// ```
+    ///
     /// A row is built when it comes into view and freed when it leaves, so
     /// whatever it must remember belongs outside of it.
     List

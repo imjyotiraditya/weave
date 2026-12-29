@@ -11,6 +11,16 @@ node_widget!(
     ///
     /// Padding and the gap between children come from the theme; override
     /// either like any other property.
+    ///
+    /// ```
+    /// # use whiplash::prelude::*;
+    /// view! {
+    ///     Card {
+    ///         Text("Battery", style: TextRole::Title)
+    ///         Text("82%, 240 km left")
+    ///     }
+    /// };
+    /// ```
     Card
 );
 

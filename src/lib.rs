@@ -46,12 +46,27 @@ pub use views::{
     Canvas, Column, Container, Custom, For, Fragment, Image, IntoProp, List, Prop, Row, Scroll,
     Show, Spacer, Stack, Styled, Text, View,
 };
-pub use widgets::{Button, ButtonKind, Card, Divider, Icon, IconButton, VerticalDivider};
+pub use widgets::{
+    Button, ButtonKind, Card, Chip, Divider, Icon, IconButton, Segmented, Slider, Switch,
+    VerticalDivider,
+};
 pub use winit::keyboard::{Key, NamedKey};
 
 pub use whiplash_macros::component;
 
 pub use whiplash_macros::view;
+
+/// Everything needed to write views.
+pub mod prelude {
+    pub use crate::{
+        Align, App, Border, Button, ButtonKind, Canvas, Card, Children, Chip, Color, Column,
+        Container, Corners, Divider, FontWeight, For, Fragment, Icon, IconButton, Image, Insets,
+        IntoProp, Justify, Layout, Length, List, Point, Prop, Row, Scroll, Segmented, Show, Signal,
+        SignalSender, Slider, Spacer, Stack, Styled, Switch, Text, TextRole, Theme,
+        VerticalDivider, View, component, effect, quit, register_font, set_theme, signal, theme,
+        ticker, timer, transition, view,
+    };
+}
 
 #[cfg(test)]
 mod test_layout {

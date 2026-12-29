@@ -4,15 +4,23 @@
 
 mod button;
 mod card;
+mod chip;
 mod divider;
 mod icon;
 mod icon_button;
+mod segmented;
+mod slider;
+mod switch;
 
 pub use button::{Button, ButtonKind};
 pub use card::Card;
+pub use chip::Chip;
 pub use divider::{Divider, VerticalDivider};
 pub use icon::Icon;
 pub use icon_button::IconButton;
+pub use segmented::Segmented;
+pub use slider::Slider;
+pub use switch::Switch;
 
 use std::rc::Rc;
 

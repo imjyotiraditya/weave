@@ -64,6 +64,12 @@ impl Ticker {
 
 /// A value that eases to `target` over `seconds` whenever the target changes.
 /// It starts at the target. [`transition_with`] takes another curve.
+///
+/// ```no_run
+/// # use whiplash::prelude::*;
+/// # let night = signal(false);
+/// let dim = transition(move || if night.get() { 1.0 } else { 0.0 }, 0.3);
+/// ```
 pub fn transition(target: impl IntoProp<f32>, seconds: f32) -> Signal<f32> {
     transition_with(target, seconds, Easing::default())
 }
