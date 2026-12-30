@@ -42,6 +42,26 @@ impl Shade {
         }
     }
 
+    /// The colours of a row of pixels inside the triangle, from `x` on.
+    pub fn colors(&self, x: i64, y: i64, row: &mut [u32]) {
+        match self {
+            Self::One(color) => row.fill(*color),
+            Self::Fading(color, share) => {
+                let mut share = share.from(x, y);
+                for pixel in row {
+                    *pixel = blend(0, *color, share.next(256));
+                }
+            }
+            Self::Many(channels) => {
+                let mut channels = channels.each_ref().map(|c| c.from(x, y));
+                for pixel in row {
+                    let bytes = channels.each_mut().map(|c| c.next(255) as u8);
+                    *pixel = u32::from_le_bytes(bytes);
+                }
+            }
+        }
+    }
+
     pub fn at(&self, x: i64, y: i64) -> u32 {
         let value = |s: &Slope, max: i64| ((s.at(x, y) + HALF) >> SHARE).clamp(0, max) as u32;
         match self {
@@ -107,7 +127,30 @@ pub struct Slope {
 }
 
 impl Slope {
+    /// The values from a pixel inside the triangle to the end of its row.
+    fn from(&self, x: i64, y: i64) -> Steps {
+        // In there they fit, whatever is cut off on the way.
+        Steps {
+            value: (self.at(x, y) + HALF) as i32,
+            step: self.along_x as i32,
+        }
+    }
+
     pub fn at(&self, x: i64, y: i64) -> i64 {
         self.start + self.along_x * (x - self.from[0]) + self.along_y * (y - self.from[1])
+    }
+}
+
+struct Steps {
+    value: i32,
+    step: i32,
+}
+
+impl Steps {
+    /// The value at the next pixel, from 0 to `max`.
+    fn next(&mut self, max: i32) -> u32 {
+        let value = (self.value >> SHARE).clamp(0, max);
+        self.value = self.value.wrapping_add(self.step);
+        value as u32
     }
 }

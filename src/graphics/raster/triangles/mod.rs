@@ -167,6 +167,7 @@ impl Brush<'_> {
         let shade = Shade::new(corners, &plane);
         // Steep edges have many rows without a pixel.
         let rows = rows.filter(|(_, row)| !row.is_empty());
+        let mut colors = [0; 64];
         if let Some(texel) = texel {
             if shade.is_level() {
                 for (y, row) in rows {
@@ -176,8 +177,19 @@ impl Brush<'_> {
                 return;
             }
             for (y, row) in rows {
-                for (under, x) in target.row(y, &row).iter_mut().zip(row) {
-                    *under = over(*under, multiply(shade.at(x, y), texel));
+                let pixels = target.row(y, &row);
+                // Most rows of a smooth edge are a pixel or two.
+                if pixels.len() < 8 {
+                    for (under, x) in pixels.iter_mut().zip(row) {
+                        *under = over(*under, multiply(shade.at(x, y), texel));
+                    }
+                    continue;
+                }
+                let parts = pixels.chunks_mut(colors.len());
+                for (part, x) in parts.zip(row.step_by(colors.len())) {
+                    let colors = &mut colors[..part.len()];
+                    shade.colors(x, y, colors);
+                    image_row(part, colors, texel);
                 }
             }
             return;
@@ -201,17 +213,24 @@ impl Brush<'_> {
                     }
                     continue;
                 }
-                // White, more or less opaque.
-                if let Shade::One(color) = shade
-                    && color == (color >> 24) * 0x0101_0101
-                {
-                    image_row(pixels, texels, color >> 24);
+                if let Shade::One(color) = shade {
+                    image_row(pixels, texels, color);
                     continue;
                 }
                 for ((under, &texel), x) in pixels.iter_mut().zip(texels).zip(row) {
                     if texel != 0 {
                         *under = over(*under, multiply(shade.at(x, y), texel));
                     }
+                }
+                continue;
+            }
+            // One on its way somewhere is between two pixels.
+            if straight && let Shade::One(color) = shade {
+                let parts = pixels.chunks_mut(colors.len());
+                for (part, x) in parts.zip(row.step_by(colors.len())) {
+                    let colors = &mut colors[..part.len()];
+                    texture.sample_row(u.at(x, y), v.at(x, y), colors);
+                    image_row(part, colors, color);
                 }
                 continue;
             }

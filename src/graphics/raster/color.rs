@@ -88,29 +88,66 @@ fn mask_block(block: &mut [u32; 8], mask: &[u8; 8], color: u32) {
     }
 }
 
-/// The `texels` of an image in front of a row, all as strong as `share` of 255.
-pub fn image_row(row: &mut [u32], texels: &[u32], share: u32) {
+/// The `texels` of an image in front of a row, multiplied by `color`.
+pub fn image_row(row: &mut [u32], texels: &[u32], color: u32) {
     let (blocks, rest) = row.as_chunks_mut::<8>();
     let (images, image_rest) = texels.as_chunks::<8>();
     for (block, texels) in blocks.iter_mut().zip(images) {
         // Most of an image is either opaque or empty.
-        if share == 255 && texels.iter().fold(u32::MAX, |all, t| all & t) >> 24 == 255 {
+        if texels.iter().fold(0, |any, t| any | t) == 0 {
+            continue;
+        }
+        if color != u32::MAX {
+            over_eight(block, scale(bytes(*texels), bytes([color; 8])));
+        } else if texels.iter().fold(u32::MAX, |all, t| all & t) >> 24 == 255 {
             *block = texels.map(|texel| texel & RGB);
-        } else if texels.iter().fold(0, |any, t| any | t) != 0 {
-            image_pixels(block, texels, share);
+        } else {
+            over_eight(block, bytes(*texels));
         }
     }
-    image_pixels(rest, image_rest, share);
+    for (under, &texel) in rest.iter_mut().zip(image_rest) {
+        *under = over(*under, multiply(color, texel));
+    }
 }
 
-/// Without the shortcuts of [`over`] and [`multiply`], as in [`mask_block`].
-#[inline]
-fn image_pixels(row: &mut [u32], texels: &[u32], share: u32) {
-    for (under, &texel) in row.iter_mut().zip(texels) {
-        let even = divide((texel & PAIR) * share);
-        let odd = divide(((texel >> 8) & PAIR) * share);
-        let through = 255 - (odd >> 16);
-        *under = add_pair(*under, even, through) | (add_pair(*under >> 8, odd, through) & 255) << 8;
+/// The channels of eight pixels, which the compiler computes together.
+type Eight = [u8; 32];
+
+fn bytes(pixels: [u32; 8]) -> Eight {
+    let mut bytes = [0; 32];
+    for (bytes, pixel) in bytes.as_chunks_mut().0.iter_mut().zip(pixels) {
+        *bytes = pixel.to_le_bytes();
+    }
+    bytes
+}
+
+/// White, this opaque.
+fn gray(share: u8) -> u32 {
+    let pair = u32::from(share) | u32::from(share) << 8;
+    pair | pair << 16
+}
+
+/// `a * b / 255`, rounded.
+#[inline(always)]
+fn scale(a: Eight, b: Eight) -> Eight {
+    std::array::from_fn(|i| {
+        let product = u16::from(a[i]) * u16::from(b[i]) + 128;
+        ((product + (product >> 8)) >> 8) as u8
+    })
+}
+
+/// [`over`] for eight pixels.
+#[inline(always)]
+fn over_eight(under: &mut [u32; 8], colors: Eight) {
+    let mut through = [0; 8];
+    for (through, color) in through.iter_mut().zip(colors.as_chunks::<4>().0) {
+        *through = gray(255 - color[3]);
+    }
+    let below = scale(bytes(*under), bytes(through));
+    // A colour may be brighter than its alpha, to add light.
+    let sum: Eight = std::array::from_fn(|i| below[i].saturating_add(colors[i]));
+    for (under, sum) in under.iter_mut().zip(sum.as_chunks().0) {
+        *under = u32::from_le_bytes(*sum) & RGB;
     }
 }
 
@@ -155,14 +192,21 @@ mod tests {
         // Opaque and empty for a while, then anything.
         let texels = [0xff12_3456; 20].into_iter().chain([0; 20]).chain(mixed);
         let texels = Vec::from_iter(texels);
-        for share in [0, 1, 100, 254, 255] {
+        for color in [
+            0,
+            0x0101_0101,
+            0x8080_8080,
+            u32::MAX,
+            0xff12_80fe,
+            0x8040_0170,
+        ] {
             for under in [0, RGB, 0x0012_80fe] {
                 let expected = texels
                     .iter()
-                    .map(|&texel| over(under, multiply(share * 0x0101_0101, texel)));
+                    .map(|&texel| over(under, multiply(color, texel)));
                 let mut row = vec![under; texels.len()];
-                image_row(&mut row, &texels, share);
-                assert_eq!(row, Vec::from_iter(expected), "{share} on {under:#x}");
+                image_row(&mut row, &texels, color);
+                assert_eq!(row, Vec::from_iter(expected), "{color:#x} on {under:#x}");
             }
         }
     }

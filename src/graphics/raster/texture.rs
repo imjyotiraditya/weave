@@ -74,6 +74,32 @@ impl Texture {
         }
     }
 
+    /// The [colours](Self::sample) at a position and at those one pixel after
+    /// another to its right.
+    pub fn sample_row(&self, u: i64, v: i64, colors: &mut [u32]) {
+        let ((x, along), (y, down)) = (split(u), split(v));
+        let count = colors.len();
+        let row = |y: i64| {
+            let Texels::Color(pixels) = &self.texels else {
+                return None;
+            };
+            let [width, height] = self.size;
+            let x = usize::try_from(x).ok()?;
+            let start = (y.max(0) as usize).min(height - 1) * width + x;
+            (x + count < width).then(|| &pixels[start..=start + count])
+        };
+        if let (Some(above), Some(below)) = (row(y), row(y + 1)) {
+            for (i, color) in colors.iter_mut().enumerate() {
+                let between = |row: &[u32]| blend(row[i], row[i + 1], along);
+                *color = blend(between(above), between(below), down);
+            }
+        } else {
+            for (u, color) in (u..).step_by(1 << SHARE).zip(colors) {
+                *color = self.sample(u, v);
+            }
+        }
+    }
+
     /// The `count` colours from a position on, if nothing has to be blended.
     pub fn row(&self, u: i64, v: i64, count: usize) -> Option<&[u32]> {
         let (Texels::Color(pixels), (x, 0), (y, 0)) = (&self.texels, split(u), split(v)) else {
@@ -108,4 +134,33 @@ fn split(at: i64) -> (i64, u32) {
     const DROP: i64 = SHARE - 8;
     let at = (at - HALF + (1 << (DROP - 1))) >> DROP;
     (at >> 8, (at & 255) as u32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_row_of_samples_is_the_samples_of_the_row() {
+        let image = (0..40 * 3_u32).map(|i| {
+            let [r, g, b, _] = i.wrapping_mul(0x9e37_79b9).to_be_bytes();
+            crate::color::Color::rgb(r, g, b).into()
+        });
+        let upload = Upload {
+            at: None,
+            size: [40, 3],
+            pixels: Pixels::Color(image.collect()),
+        };
+        let texture = Texture::new(&upload, false);
+        let pixel = 1 << SHARE;
+        // From before the first pixel to past the last one.
+        for u in [-3 * pixel, 5 * pixel, 5 * pixel + HALF, 23 * pixel + 777] {
+            for v in [-pixel, HALF, pixel + 4321, 2 * pixel + HALF + 99] {
+                let mut row = [0; 20];
+                texture.sample_row(u, v, &mut row);
+                let alone = std::array::from_fn(|i| texture.sample(u + i as i64 * pixel, v));
+                assert_eq!(row, alone, "at {u}, {v}");
+            }
+        }
+    }
 }
