@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{load_font, number};
+use common::{load_font, number, random_numbers};
 use whiplash::prelude::*;
 use whiplash::testing::TestWindow;
 
@@ -88,15 +88,6 @@ impl State {
                 Slider(opacity)
             }
         }
-    }
-}
-
-/// Repeatable numbers below a limit.
-fn random_numbers(seed: u32) -> impl FnMut(u32) -> u32 {
-    let mut state = seed;
-    move |limit| {
-        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        (state >> 8) % limit
     }
 }
 
