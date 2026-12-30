@@ -5,6 +5,9 @@
 //! enclosing scroll container, the press is cancelled and the container
 //! scrolls instead; releasing it flings.
 
+use std::collections::VecDeque;
+use std::time::Duration;
+
 use web_time::Instant;
 
 use crate::geometry::{Point, Rect, Size};
@@ -14,9 +17,16 @@ use crate::tree::{Invalidate, Node, NodeId, Tree, assign, focus, with_tree};
 /// Distance a pointer may travel before a press becomes a scroll.
 const TOUCH_SLOP: f32 = 8.0;
 /// Fling deceleration rate, per second.
-const FLING_FRICTION: f32 = 4.0;
+const FLING_FRICTION: f32 = 2.0;
 /// Speed below which a fling stops, in pixels per second.
 const FLING_MIN_SPEED: f32 = 20.0;
+/// How far back the speed of a pointer is measured. Moves can arrive several
+/// at once, so the time between two of them says little.
+const SPEED_WINDOW: Duration = Duration::from_millis(100);
+/// A pointer that rests this long before it is released does not fling.
+const REST: Duration = Duration::from_millis(50);
+/// The least time a speed is measured over, about one frame.
+const SHORTEST: f32 = 0.008;
 /// Pixels scrolled per wheel line.
 pub(crate) const WHEEL_LINE: f32 = 48.0;
 
@@ -53,9 +63,8 @@ pub(crate) struct Input {
     scroller: Option<NodeId>,
     scrolling: bool,
     down_at: Point,
-    last: Point,
-    last_time: Option<Instant>,
-    velocity: Point,
+    /// Where the pressed pointer was lately, oldest first.
+    trail: VecDeque<(Instant, Point)>,
     flings: Vec<(NodeId, Point)>,
 }
 
@@ -228,12 +237,9 @@ impl Input {
         self.scroller = scroller;
         self.scrolling = false;
         self.down_at = pos;
-        self.last = pos;
-        self.last_time = Some(Instant::now());
-        self.velocity = Point::ZERO;
-        if let Some(s) = scroller {
-            self.flings.retain(|&(id, _)| id != s);
-        }
+        self.trail.clear();
+        self.trail.push_back((Instant::now(), pos));
+        self.flings.clear();
         if let Some(id) = target {
             self.set_pressed(id, true);
             self.dispatch(id, PointerPhase::Down, pos);
@@ -241,18 +247,14 @@ impl Input {
     }
 
     pub fn pointer_move(&mut self, pos: Point) {
-        let Some(last_time) = self.last_time else {
+        let Some(&(_, last)) = self.trail.back() else {
             return;
         };
         let now = Instant::now();
-        let dt = now.duration_since(last_time).as_secs_f32().max(1e-3);
-        let delta = self.last - pos;
-        self.velocity = Point::new(
-            0.8 * delta.x / dt + 0.2 * self.velocity.x,
-            0.8 * delta.y / dt + 0.2 * self.velocity.y,
-        );
-        self.last = pos;
-        self.last_time = Some(now);
+        let delta = last - pos;
+        self.trail
+            .retain(|(time, _)| now.duration_since(*time) <= SPEED_WINDOW);
+        self.trail.push_back((now, pos));
 
         let travel = pos - self.down_at;
         let (across, down) = (travel.x.abs(), travel.y.abs());
@@ -283,21 +285,19 @@ impl Input {
     /// Ends the interaction without a click or a fling.
     pub fn pointer_cancel(&mut self, pos: Point) {
         self.cancel_press(pos);
-        self.last_time = None;
+        self.trail.clear();
         self.scroller = None;
         self.scrolling = false;
     }
 
     pub fn pointer_up(&mut self, pos: Point) {
-        let released_after_pause = self
-            .last_time
-            .is_some_and(|t| t.elapsed().as_secs_f32() > 0.05);
-        self.last_time = None;
+        let velocity = self.velocity();
+        self.trail.clear();
         if self.scrolling {
             if let Some(s) = self.scroller
-                && !released_after_pause
+                && let Some(velocity) = velocity
             {
-                self.flings.push((s, self.velocity));
+                self.flings.push((s, velocity));
                 with_tree(|t| t.frame_requested = true);
             }
         } else if let Some(id) = self.captured {
@@ -317,6 +317,13 @@ impl Input {
         self.captured = None;
         self.scroller = None;
         self.scrolling = false;
+    }
+
+    /// How fast content follows the pointer, unless that rests.
+    fn velocity(&self) -> Option<Point> {
+        let (&(start, from), &(end, to)) = (self.trail.front()?, self.trail.back()?);
+        let time = end.duration_since(start).as_secs_f32().max(SHORTEST);
+        (end.elapsed() <= REST).then(|| (from - to) * (1.0 / time))
     }
 
     /// Scrolls whatever is under `pos`; `by` is how far its content moves.
@@ -341,6 +348,10 @@ impl Input {
 
     /// Advances flings by `dt` seconds; returns whether any is still moving.
     pub fn step_flings(&mut self, dt: f32) -> bool {
+        // The first frame after a rest only starts the clock.
+        if dt <= 0.0 {
+            return !self.flings.is_empty();
+        }
         let decay = (-FLING_FRICTION * dt).exp();
         self.flings = with_tree(|t| {
             std::mem::take(&mut self.flings)
@@ -486,6 +497,36 @@ mod tests {
         input.pointer_move(Point::new(12.0, 100.0));
         input.pointer_up(Point::new(12.0, 100.0));
         assert_eq!((scroll(row).x, scroll(page).y), (0.0, 30.0));
+    }
+
+    #[test]
+    fn a_released_drag_goes_on() {
+        let [page, ..] = nested();
+        let scroll = || with_tree(|t| t.nodes[page].scroll.y);
+        let mut input = Input::default();
+        input.pointer_down(Point::new(10.0, 190.0));
+        input.pointer_move(Point::new(10.0, 170.0));
+        input.pointer_move(Point::new(10.0, 160.0));
+        input.pointer_up(Point::new(10.0, 160.0));
+        let released_at = scroll();
+        assert!(input.step_flings(0.0), "the first frame has no length");
+        input.step_flings(0.016);
+        assert!(scroll() > released_at);
+        input.pointer_down(Point::new(10.0, 190.0));
+        assert!(!input.step_flings(0.016), "a touch stops it");
+    }
+
+    #[test]
+    fn moves_that_arrive_together_do_not_add_speed() {
+        let mut input = Input::default();
+        let start = Instant::now();
+        let end = start + Duration::from_millis(20);
+        let trail = [(start, 40.0), (end, 30.0), (end, 20.0)];
+        input
+            .trail
+            .extend(trail.map(|(time, y)| (time, Point::new(0.0, y))));
+        let speed = input.velocity().map(|v| v.y);
+        assert_eq!(speed.map(f32::round), Some(1000.0));
     }
 
     #[test]
