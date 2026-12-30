@@ -20,9 +20,11 @@ pub struct NodePainter<'a> {
 }
 
 impl NodePainter<'_> {
-    pub fn visit(&mut self, tree: &mut Tree, id: NodeId, parent: Placement) {
+    /// Brings a node and everything inside it up to date. Returns the area they
+    /// cover on screen.
+    pub fn visit(&mut self, tree: &mut Tree, id: NodeId, parent: Placement) -> Rect {
         let Some(node) = tree.nodes.get_mut(id) else {
-            return;
+            return Rect::ZERO;
         };
         let mut placement = parent.of(node);
         if !node.style.enabled {
@@ -31,13 +33,13 @@ impl NodePainter<'_> {
         let before = node.painted.as_ref().map(|p| p.placement);
         let stale = self.all || node.paint_dirty || before != Some(placement);
         if !stale && !node.child_dirty {
-            return;
+            return node.painted.as_ref().map_or(Rect::ZERO, |p| p.reach);
         }
         node.child_dirty = false;
         if !placement.shows(node.bounds, self.scale) {
             // Whatever changes inside waits until it shows again.
             tree.erase(id);
-            return;
+            return Rect::ZERO;
         }
         if stale {
             self.paint(node, &mut tree.damage, placement);
@@ -47,15 +49,15 @@ impl NodePainter<'_> {
         let children = std::mem::take(&mut node.children);
         let mut reach = Rect::ZERO;
         for &child in &children {
-            self.visit(tree, child, inside);
-            let painted = tree.nodes[child].painted.as_ref();
-            reach = painted.map_or(reach, |painted| reach.union(&painted.reach));
+            reach = reach.union(&self.visit(tree, child, inside));
         }
         let node = &mut tree.nodes[id];
         node.children = children;
         if let Some(painted) = &mut node.painted {
-            painted.reach = painted.visible.union(&reach);
+            reach = reach.union(&painted.visible);
+            painted.reach = reach;
         }
+        reach
     }
 
     /// Brings what the node shows up to date and adds what that changes.
