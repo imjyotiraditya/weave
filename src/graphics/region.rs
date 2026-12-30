@@ -53,7 +53,7 @@ impl Region {
     }
 
     /// Whether it is at least half of a window of this size.
-    #[cfg(feature = "opengl")]
+    #[cfg(all(feature = "opengl", not(target_family = "wasm")))]
     pub fn is_most_of(&self, [width, height]: [u32; 2]) -> bool {
         2.0 * self.rects().iter().map(area).sum::<f32>() >= width as f32 * height as f32
     }
@@ -104,13 +104,15 @@ impl Region {
     /// The region in whole physical pixels, clipped to a `viewport` in
     /// logical pixels. A fractional edge would leave a seam.
     pub fn to_pixels(self, scale: f32, viewport: Rect) -> Region {
+        // Whole again after the division that made it logical.
+        let window = viewport.scale(scale);
+        let window = Rect::new(0.0, 0.0, window.width().round(), window.height().round());
         let mut out = Region::default();
-        for rect in self
-            .rects()
-            .iter()
-            .filter_map(|r| r.intersection(&viewport))
-        {
-            out.add(rect.scale(scale).round_out());
+        for rect in self.rects() {
+            let rect = rect.scale(scale).round_out();
+            rect.intersection(&window)
+                .into_iter()
+                .for_each(|r| out.add(r));
         }
         out
     }
@@ -204,5 +206,17 @@ mod tests {
         let r = Region::from(Rect::new(-5.0, 1.3, 20.0, 10.0));
         let px = r.to_pixels(1.5, Rect::new(0.0, 0.0, 100.0, 100.0));
         assert_eq!(px.rects(), [Rect::new(0.0, 1.0, 23.0, 16.0)]);
+    }
+
+    #[test]
+    fn no_pixel_is_outside_the_window() {
+        for scale in [1.1, 1.25, 1.35, 1.5, 1.75, 2.625] {
+            for width in 1..4000_u16 {
+                let width = f32::from(width);
+                let logical = Rect::new(0.0, 0.0, width / scale, width / scale);
+                let all = Region::from(logical).to_pixels(scale, logical);
+                assert_eq!(all.rects(), [Rect::new(0.0, 0.0, width, width)]);
+            }
+        }
     }
 }
