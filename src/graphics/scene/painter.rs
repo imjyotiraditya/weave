@@ -45,10 +45,17 @@ impl NodePainter<'_> {
         node.paint_dirty = false;
         let inside = placement.inside(node, self.scale);
         let children = std::mem::take(&mut node.children);
+        let mut reach = Rect::ZERO;
         for &child in &children {
             self.visit(tree, child, inside);
+            let painted = tree.nodes[child].painted.as_ref();
+            reach = painted.map_or(reach, |painted| reach.union(&painted.reach));
         }
-        tree.nodes[id].children = children;
+        let node = &mut tree.nodes[id];
+        node.children = children;
+        if let Some(painted) = &mut node.painted {
+            painted.reach = painted.visible.union(&reach);
+        }
     }
 
     /// Brings what the node shows up to date and adds what that changes.

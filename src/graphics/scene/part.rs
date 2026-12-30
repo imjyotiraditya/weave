@@ -142,6 +142,8 @@ pub struct Painted {
     pub parts: Option<Vec<Part>>,
     /// The area all parts cover on screen.
     pub visible: Rect,
+    /// The same with everything inside the node, which may reach out of it.
+    pub reach: Rect,
 }
 
 impl Painted {
@@ -155,6 +157,7 @@ impl Painted {
             placement,
             parts,
             visible,
+            reach: visible,
         }
     }
 

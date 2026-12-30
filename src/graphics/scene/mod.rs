@@ -112,13 +112,10 @@ impl Scene {
         let Some(painted) = &node.painted else {
             return;
         };
-        let placement = &painted.placement;
-        if !placement
-            .on_screen(node.bounds, self.scale)
-            .intersects(&area)
-        {
+        if !painted.reach.intersects(&area) {
             return;
         }
+        let placement = &painted.placement;
         if painted.visible.intersects(&area)
             && let Some(clip) = placement.clip.intersection(&area)
         {
