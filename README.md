@@ -129,12 +129,12 @@ processor:
 
 | | whiplash | Slint |
 |---|---|---|
-| CPU per update, a changing number | **310 µs** | 484 µs |
-| CPU per update, a moving gauge | **481 µs** | 3041 µs |
-| CPU per update, a scrolling list of 1,000 rows | **761 µs** | 1054 µs |
-| CPU per update, the whole screen | **1281 µs** | 1431 µs |
-| Peak memory, the list | **13 MB** | 14 MB |
-| Program size | **3.3 MB** | 12.9 MB |
+| CPU per update, a changing number | **285 µs** | 463 µs |
+| CPU per update, a moving gauge | **382 µs** | 2806 µs |
+| CPU per update, a scrolling list of 1,000 rows | **499 µs** | 879 µs |
+| CPU per update, the whole screen | **750 µs** | 1246 µs |
+| Peak memory, the list | **13 MB** | 15 MB |
+| Program size | **3.4 MB** | 12.9 MB |
 | Crates | **57** | 238 |
 | Clean build | **43 s** | 97 s |
 
@@ -142,17 +142,17 @@ The same laptop, with OpenGL:
 
 | | whiplash | Slint, FemtoVG | Slint, Skia |
 |---|---|---|---|
-| CPU per update, a changing number | **863 µs** | 1711 µs | 1579 µs |
-| CPU per update, a moving gauge | **942 µs** | 1196 µs | 1520 µs |
-| CPU per update, a scrolling list | **914 µs** | 1474 µs | 1462 µs |
-| CPU per update, the whole screen | **1162 µs** | 1972 µs | 1528 µs |
-| GPU per update, a changing number | 410 µs | 460 µs | **393 µs** |
-| GPU per update, a moving gauge | 440 µs | **360 µs** | 373 µs |
-| GPU per update, a scrolling list | 344 µs | 388 µs | **341 µs** |
-| GPU per update, the whole screen | 425 µs | 458 µs | **411 µs** |
-| Peak memory, the list | 192 MB | 169 MB | **167 MB** |
+| CPU per update, a changing number | **738 µs** | 1528 µs | 1420 µs |
+| CPU per update, a moving gauge | **850 µs** | 1065 µs | 1368 µs |
+| CPU per update, a scrolling list | **799 µs** | 1333 µs | 1257 µs |
+| CPU per update, the whole screen | **911 µs** | 1693 µs | 1394 µs |
+| GPU per update, a changing number | **355 µs** | 377 µs | 362 µs |
+| GPU per update, a moving gauge | 392 µs | **314 µs** | 337 µs |
+| GPU per update, a scrolling list | **304 µs** | 340 µs | 315 µs |
+| GPU per update, the whole screen | 381 µs | 375 µs | 378 µs |
+| Peak memory, the list | 191 MB | 170 MB | **166 MB** |
 | First frame | **415 ms** | 645 ms | 478 ms |
-| Program size | **3.3 MB** | 12.6 MB | 21.5 MB |
+| Program size | **3.4 MB** | 12.6 MB | 21.6 MB |
 | Crates | **62** | 245 | 270 |
 | Clean build | **48 s** | 101 s | 118 s |
 
