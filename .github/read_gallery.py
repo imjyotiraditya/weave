@@ -35,7 +35,7 @@ def wait_for(role, name):
 
 wait_for("label", "0")
 wait_for("slider", "Level")
-wait_for("button", "Add ten").get_action_iface().do_action(0)
-wait_for("label", "10")
+wait_for("button", "Add one").get_action_iface().do_action(0)
+wait_for("label", "1")
 for role, name, _ in gallery():
     print(role, repr(name))

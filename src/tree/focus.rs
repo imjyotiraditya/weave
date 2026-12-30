@@ -48,6 +48,33 @@ impl Tree {
         self.frame_requested = true;
     }
 
+    /// Takes the focus from the node that has it, or is about to. Returns that
+    /// node and whether it shows the focus.
+    pub fn take_focus(&mut self) -> Option<(NodeId, bool)> {
+        let waiting = self.focus.request.take().filter(|request| request.focused);
+        let node = self.focus.node;
+        if let Some(focused) = node {
+            self.request_focus(focused, false);
+        }
+        match waiting {
+            Some(request) => Some((request.id, request.ring)),
+            None => node.map(|id| (id, self.nodes[id].focus_ring)),
+        }
+    }
+
+    /// The first node in `id` that takes the focus.
+    pub fn first_focusable(&self, id: NodeId) -> Option<NodeId> {
+        let node = &self.nodes[id];
+        if !node.style.enabled {
+            return None;
+        }
+        if node.takes_focus() {
+            return Some(id);
+        }
+        let mut children = node.children.iter();
+        children.find_map(|&child| self.first_focusable(child))
+    }
+
     /// Whether a focus request or a node to scroll to is waiting.
     pub fn focus_is_settled(&self) -> bool {
         self.focus.request.is_none() && self.focus.reveal.is_none()

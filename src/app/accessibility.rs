@@ -187,6 +187,8 @@ impl Teller<'_> {
                     about.set_modal();
                     about
                 }
+                Kind::Menu => Node::new(Role::Menu),
+                Kind::MenuItem => Node::new(Role::MenuItem),
             }
         } else if node.on_click.is_some() {
             Node::new(Role::Button)

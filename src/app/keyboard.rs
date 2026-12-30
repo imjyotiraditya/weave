@@ -126,8 +126,13 @@ pub(crate) fn typing_area() -> Option<TypingArea> {
 /// Returns whether a view used the key.
 pub(crate) fn send_key(event: &KeyEvent) -> bool {
     let focused = with_tree(|t| t.focused());
-    // Without a focus a layer still takes keys, such as Escape.
-    let mut next = focused.or_else(|| with_tree(|t| t.layers.last().copied()));
+    // Without a focus a layer still takes keys, such as Escape and the arrows.
+    let mut next = focused.or_else(|| {
+        with_tree(|t| {
+            let layer = t.layers.last()?;
+            Some(layer.popup.map_or(layer.node, |popup| popup.content))
+        })
+    });
     while let Some(id) = next {
         let (handler, parent) = with_tree(|t| {
             let node = t.nodes.get(id);

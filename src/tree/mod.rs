@@ -13,6 +13,7 @@ pub(crate) mod node;
 pub(crate) mod style;
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use slotmap::{SlotMap, new_key_type};
 
@@ -42,13 +43,29 @@ pub(crate) enum Invalidate {
     Layout,
 }
 
+/// A child of the root that covers the window.
+pub(crate) struct OpenLayer {
+    pub node: NodeId,
+    /// Runs when it is to close.
+    pub dismiss: Rc<dyn Fn()>,
+    pub popup: Option<Popup>,
+}
+
+/// The content of a layer that opens beside a view.
+#[derive(Clone, Copy)]
+pub(crate) struct Popup {
+    pub content: NodeId,
+    /// Stands in the view it opens beside.
+    pub place: NodeId,
+}
+
 #[derive(Default)]
 pub(crate) struct Tree {
     pub nodes: SlotMap<NodeId, Node>,
     pub root: Option<NodeId>,
     pub needs_layout: bool,
-    /// Children of the root that cover the window, the topmost last.
-    pub layers: Vec<NodeId>,
+    /// The topmost last.
+    pub layers: Vec<OpenLayer>,
     /// Screen area left by nodes that are gone.
     pub damage: Region,
     pub animating: Vec<NodeId>,
@@ -148,7 +165,8 @@ impl Tree {
                 stack.extend(node.children);
             }
         }
-        self.layers.retain(|layer| self.nodes.contains_key(*layer));
+        self.layers
+            .retain(|layer| self.nodes.contains_key(layer.node));
         if self.root == Some(id) {
             self.root = None;
         }
@@ -159,18 +177,16 @@ impl Tree {
 
     /// Puts `layer` above everything else. Returns the node that had the focus,
     /// and whether it showed that.
-    pub fn open_layer(&mut self, layer: NodeId) -> Option<(NodeId, bool)> {
-        self.append(self.root?, layer);
+    pub fn open_layer(&mut self, layer: OpenLayer) -> Option<(NodeId, bool)> {
+        self.append(self.root?, layer.node);
         self.layers.push(layer);
-        let focused = self.focus.node?;
-        self.request_focus(focused, false);
-        Some((focused, self.nodes[focused].focus_ring))
+        self.take_focus()
     }
 
     /// The part of the tree that can be used now: the topmost layer, or
     /// everything.
     pub fn front(&self) -> Option<NodeId> {
-        self.layers.last().copied().or(self.root)
+        self.layers.last().map(|layer| layer.node).or(self.root)
     }
 
     /// Marks `id` for re-measurement, and every ancestor whose size may depend on it.
@@ -257,6 +273,16 @@ impl Tree {
             next = parent.parent;
         }
         Some(origin)
+    }
+
+    /// The area in the window of the view that `id` is written in.
+    pub fn area_around(&self, id: NodeId) -> Option<Rect> {
+        let mut parent = self.nodes.get(id)?.parent?;
+        while self.nodes[parent].style.layout == Layout::Contents {
+            parent = self.nodes[parent].parent?;
+        }
+        let origin = self.screen_origin(parent)?;
+        Some(Rect::from_origin_size(origin, self.nodes[parent].size))
     }
 
     /// The area the node and its descendants cover, before its own translation.

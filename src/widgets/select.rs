@@ -2,25 +2,16 @@
 
 use std::rc::Rc;
 
-use winit::keyboard::{Key, NamedKey};
-
-use crate::app::keyboard::KeyEvent;
-use crate::color::Color;
-use crate::geometry::{Corners, Point, Rect, Size};
+use crate::geometry::{Corners, Point};
 use crate::graphics::paint::PaintContext;
 use crate::reactive::{Signal, signal};
 use crate::theme::theme;
 use crate::tree::style::{Align, Border, Length};
-use crate::tree::{NodeId, describe_selected, focus, with_tree};
+use crate::tree::{NodeId, describe_selected, with_tree};
 use crate::view;
-use crate::views::layer::{Layer, layer};
-use crate::views::{Canvas, Fragment, Prop, Row, Scroll, Styled, Text, View, node_view};
-
-/// Space between the field and its list, and between the list and the edges of
-/// the window.
-const GAP: f32 = 4.0;
-/// Space around the options in the list, enough to show which has the focus.
-const INSET: f32 = 6.0;
+use crate::views::layer::popup;
+use crate::views::{Canvas, Prop, Row, Styled, Text, View, node_view};
+use crate::widgets::menu;
 
 /// A field that shows the selected option and opens a list to pick another. It is
 /// bound to a signal holding the selected value and fills the width it is given.
@@ -95,7 +86,7 @@ fn arrow(cx: &mut PaintContext<'_>) {
     cx.line(&[at(-4.5, -2.0), at(0.0, 2.5), at(4.5, -2.0)], 1.5, color);
 }
 
-/// Opens the list below `field`, or above it where there is more room.
+/// Opens the list, as wide as `field`.
 fn open_list<T: Copy + PartialEq + 'static>(
     field: NodeId,
     options: Signal<Vec<(T, String)>>,
@@ -103,128 +94,22 @@ fn open_list<T: Copy + PartialEq + 'static>(
     open: Signal<bool>,
 ) -> NodeId {
     let close = move || open.set(false);
-    let Layer {
-        place,
-        node,
-        by_keyboard,
-    } = layer(Rc::new(close));
-    let options = options.get_untracked();
+    let width = with_tree(|t| t.nodes[field].size.width);
+    let list = menu::list().width(width).node();
+    let layer = popup(Rc::new(close), list);
     let now = selected.get_untracked();
-    let row_height = theme().components.text_input.height;
-    let wanted = options.len() as f32 * row_height + 2.0 * INSET;
-    let area = with_tree(|t| {
-        let window = t.nodes[t.root?].size;
-        let size = t.nodes[field].size;
-        let mut at = Rect::from_origin_size(t.screen_origin(field)?, size);
-        if theme().right_to_left {
-            // Offsets count from the start of the window.
-            at.origin.x = window.width - at.right();
-        }
-        Some(beside(at, wanted, window))
-    });
-    let area = area.unwrap_or_default();
-
-    let option = move |(value, label): (T, String)| {
+    for (value, label) in options.get_untracked() {
         let chosen = value == now;
-        let row = view! {
-            Row(
-                width: Length::Fill,
-                height: row_height,
-                align: Align::Center,
-                padding_horizontal: || theme().components.text_input.padding_x - INSET,
-                corners: || Corners::all(theme().components.text_input.radius - INSET),
-                background: move || {
-                    if chosen { theme().colors.accent_soft } else { Color::TRANSPARENT }
-                },
-                on_click: move || {
-                    selected.set(value);
-                    close();
-                },
-            ) {
-                Text(
-                    label,
-                    style: || theme().components.text_input.text,
-                    color: move || {
-                        let c = &theme().colors;
-                        if chosen { c.accent } else { c.text }
-                    },
-                    max_lines: 1,
-                )
-            }
-        }
-        .node();
+        let row = menu::row(label, chosen).on_click(move || {
+            selected.set(value);
+            close();
+        });
+        let row = row.node();
         describe_selected(row, Prop::Static(Some(chosen)));
         if chosen {
-            with_tree(|t| t.return_focus(row, by_keyboard));
+            with_tree(|t| t.return_focus(row, layer.by_keyboard));
         }
-        row
-    };
-    let list = view! {
-        Scroll(
-            width: area.width(),
-            height: area.height(),
-            padding: INSET,
-            corners: || Corners::all(theme().components.text_input.radius),
-            background: || theme().colors.surface,
-            border: || Border::new(1.0, theme().colors.border),
-            elevation: 8,
-            highlight: Color::TRANSPARENT,
-            // Keeps presses between the options from the layer around the list.
-            on_pointer: |_| {},
-            on_key: move_through,
-        ) {
-            (Fragment::new().children(options.into_iter().map(option)))
-        }
-    };
-    crate::views::append(node, list.node().offset(area.origin));
-    place
-}
-
-/// Moves the focus with the arrow keys.
-fn move_through(event: &KeyEvent) -> bool {
-    let forward = match event.key {
-        _ if !event.pressed => return false,
-        Key::Named(NamedKey::ArrowDown) => true,
-        Key::Named(NamedKey::ArrowUp) => false,
-        _ => return false,
-    };
-    focus(with_tree(|t| t.focus_beside(forward)), true);
-    true
-}
-
-/// The area for a list `height` high that belongs to `field`.
-fn beside(field: Rect, height: f32, window: Size) -> Rect {
-    let below = window.height - field.bottom() - 2.0 * GAP;
-    let above = field.y() - 2.0 * GAP;
-    let (room, down) = (below.max(above), height <= below || below >= above);
-    let height = height.min(room).max(0.0);
-    let y = if down {
-        field.bottom() + GAP
-    } else {
-        field.y() - GAP - height
-    };
-    Rect::new(field.x(), y, field.width(), height)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_list_opens_where_it_fits() {
-        let window = Size::new(200.0, 300.0);
-        let field = |y| Rect::new(10.0, y, 100.0, 40.0);
-        assert_eq!(
-            beside(field(20.0), 100.0, window),
-            Rect::new(10.0, 64.0, 100.0, 100.0)
-        );
-        assert_eq!(
-            beside(field(250.0), 100.0, window),
-            Rect::new(10.0, 146.0, 100.0, 100.0)
-        );
-        assert_eq!(
-            beside(field(100.0), 900.0, window),
-            Rect::new(10.0, 144.0, 100.0, 152.0)
-        );
+        crate::views::append(list, row);
     }
+    layer.place
 }

@@ -8,6 +8,8 @@ use crate::views::Prop;
 pub(crate) enum Kind {
     CheckBox,
     Dialog,
+    Menu,
+    MenuItem,
 }
 
 /// What a screen reader cannot tell from the element of a node.

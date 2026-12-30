@@ -171,3 +171,82 @@ fn a_list_is_used_with_the_keyboard() {
     press(&mut window, NamedKey::Enter);
     assert_eq!(choice.get(), 3);
 }
+
+/// A button `top` from the top of the window that opens a menu.
+fn editing(top: f32, open: Signal<bool>, chosen: Signal<i32>, asking: Signal<bool>) -> TestWindow {
+    load_font();
+    let mut window = TestWindow::new(300, 300, move || {
+        view! {
+            Column(padding_top: top) {
+                Stack(size: 40, on_click: move || open.set(true)) {
+                    if open.get() {
+                        Menu(on_close: move || open.set(false)) {
+                            MenuItem("Off", enabled: false, on_click: move || chosen.set(1))
+                            MenuItem("Copy", on_click: move || chosen.set(2))
+                            MenuItem("Delete", on_click: move || asking.set(true))
+                        }
+                    }
+                }
+                if asking.get() {
+                    Dialog(on_close: move || asking.set(false)) {
+                        Stack(size: 50, on_click: move || chosen.set(3))
+                    }
+                }
+            }
+        }
+    });
+    window.frame(0.0);
+    window
+}
+
+#[test]
+fn a_menu_is_used_with_the_pointer() {
+    let (open, chosen, asking) = (signal(false), signal(0), signal(false));
+    // The list is 3 * 44 + 12 high. It opens below the button, then above.
+    for (top, first) in [(0.0, 40.0 + 10.0), (250.0, 250.0 - 4.0 - 144.0 + 6.0)] {
+        let mut window = editing(top, open, chosen, asking);
+        click(&mut window, 20.0, top + 20.0);
+        click(&mut window, 150.0, first + 22.0);
+        assert_eq!((open.get(), chosen.get()), (true, 0), "it is disabled");
+        click(&mut window, 150.0, first + 44.0 + 22.0);
+        assert_eq!((open.get(), chosen.get()), (false, 2));
+        chosen.set(0);
+        click(&mut window, 20.0, top + 20.0);
+        click(&mut window, 250.0, 150.0);
+        assert_eq!((open.get(), chosen.get()), (false, 0));
+    }
+}
+
+#[test]
+fn a_menu_is_used_with_the_keyboard() {
+    let (open, chosen, asking) = (signal(false), signal(0), signal(false));
+    let mut window = editing(0.0, open, chosen, asking);
+    press(&mut window, NamedKey::Tab);
+    press(&mut window, NamedKey::Enter);
+    press(&mut window, NamedKey::Enter);
+    assert_eq!((open.get(), chosen.get()), (false, 2));
+    // What the item opens gets the focus, not the button.
+    press(&mut window, NamedKey::Enter);
+    press(&mut window, NamedKey::ArrowDown);
+    press(&mut window, NamedKey::Enter);
+    assert_eq!((open.get(), asking.get()), (false, true));
+    press(&mut window, NamedKey::Enter);
+    assert!(!open.get());
+    press(&mut window, NamedKey::Tab);
+    press(&mut window, NamedKey::Enter);
+    assert_eq!(chosen.get(), 3);
+    // The button has it again once the dialog is closed.
+    press(&mut window, NamedKey::Escape);
+    press(&mut window, NamedKey::Enter);
+    assert_eq!((open.get(), asking.get()), (true, false));
+}
+
+#[test]
+fn arrows_enter_a_menu_that_was_opened_with_the_pointer() {
+    let (open, chosen, asking) = (signal(false), signal(0), signal(false));
+    let mut window = editing(0.0, open, chosen, asking);
+    click(&mut window, 20.0, 20.0);
+    press(&mut window, NamedKey::ArrowDown);
+    press(&mut window, NamedKey::Enter);
+    assert_eq!((open.get(), chosen.get()), (false, 2));
+}

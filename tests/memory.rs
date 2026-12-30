@@ -71,6 +71,7 @@ fn screen(state: State) -> impl View {
             List(1000, 20.0, |i| view! { Text("Row {i}") }, weight: 1, width: Length::Fill, offset: offset)
             if open.get() {
                 Dialog(on_close: move || open.set(false)) { Text("Step {step}") }
+                Menu(on_close: move || open.set(false)) { MenuItem("Step {step}") }
             }
         }
     }

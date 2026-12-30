@@ -54,7 +54,7 @@ fn Section(title: Prop<String>, children: Children) -> impl View {
 #[component]
 fn Counter() -> impl View {
     let count = signal(0);
-    let asking = signal(false);
+    let (adding, asking) = (signal(false), signal(false));
     let reset = move || {
         count.set(0);
         asking.set(false);
@@ -72,7 +72,16 @@ fn Counter() -> impl View {
                 IconButton(ADD, description: "Add one", on_click: move || count.update(|c| *c += 1))
             }
             Row(gap: 8) {
-                Button("Add ten", on_click: move || count.update(|c| *c += 10))
+                Stack {
+                    Button("Add more", on_click: move || adding.set(true))
+                    if adding.get() {
+                        Menu(on_close: move || adding.set(false)) {
+                            for n in [5, 10, 50] {
+                                MenuItem("Add {n}", on_click: move || count.update(|c| *c += n))
+                            }
+                        }
+                    }
+                }
                 Button(
                     "Reset",
                     kind: ButtonKind::Secondary,

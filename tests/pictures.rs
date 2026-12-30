@@ -133,6 +133,37 @@ fn an_open_list() {
     check("list.png", [300, 380], window);
 }
 
+/// The menu opened with the keyboard, above its button and lined up with its
+/// end, as neither fits below nor beside the start.
+#[test]
+fn an_open_menu() {
+    load_font();
+    set_theme(Theme::default().font_family("Ubuntu"));
+    let open = signal(false);
+    let root = move || {
+        view! {
+            Column(padding: 24, justify: Justify::End, align: Align::End, size: Length::Fill) {
+                Stack {
+                    Button("Edit", on_click: move || open.set(true))
+                    if open.get() {
+                        Menu(on_close: move || open.set(false)) {
+                            MenuItem("Copy", on_click: || {})
+                            MenuItem("Paste", enabled: false)
+                            Divider()
+                            MenuItem("Delete")
+                        }
+                    }
+                }
+            }
+        }
+    };
+    let mut window = TestWindow::new(300, 260, root).with_buffers(1);
+    window.frame(0.0);
+    window.press(Key::Named(NamedKey::Tab), Modifiers::empty());
+    window.press(Key::Named(NamedKey::Enter), Modifiers::empty());
+    check("menu.png", [300, 260], window);
+}
+
 #[test]
 fn a_dialog() {
     load_font();
