@@ -8,7 +8,7 @@ use quote::{format_ident, quote, quote_spanned};
 use syn::spanned::Spanned;
 use syn::{
     Attribute, Error, Expr, FnArg, GenericArgument, GenericParam, ItemFn, Pat, PathArguments,
-    Result, Type, parse_quote,
+    Result, Type, Visibility, parse_quote,
 };
 
 struct Property {
@@ -82,16 +82,64 @@ impl Property {
     /// What its method takes, and how that becomes the value.
     fn conversion(&self) -> (TokenStream, TokenStream) {
         let ty = &self.ty;
-        let span = ty.span();
-        match prop_value(ty) {
-            Some(value) => (
-                quote_spanned!(span=> impl ::whiplash::IntoProp<#value>),
-                quote!(::whiplash::IntoProp::into_prop(value)),
-            ),
-            None => (
-                quote_spanned!(span=> impl ::whiplash::component::IntoValue<#ty>),
-                quote!(::whiplash::component::IntoValue::into_value(value)),
-            ),
+        let convert = self.convert();
+        let takes = if let Some(value) = prop_value(ty) {
+            quote_spanned!(ty.span()=> impl ::whiplash::IntoProp<#value>)
+        } else {
+            quote_spanned!(ty.span()=> impl ::whiplash::component::IntoValue<#ty>)
+        };
+        (takes, quote!(#convert(value)))
+    }
+
+    /// The function that makes a value of its type.
+    fn convert(&self) -> TokenStream {
+        if prop_value(&self.ty).is_some() {
+            quote!(::whiplash::IntoProp::into_prop)
+        } else {
+            quote!(::whiplash::component::IntoValue::into_value)
+        }
+    }
+
+    /// Its field in the type of the component.
+    fn field(&self) -> TokenStream {
+        let Self { name, ty, kind, .. } = self;
+        match kind {
+            Kind::Required(slot) | Kind::Generic(slot, _) => quote!(#name: #slot),
+            Kind::Optional(_) => quote!(#name: ::core::option::Option<#ty>),
+            Kind::Children => quote!(#name: #ty),
+        }
+    }
+
+    /// The field before the property is given.
+    fn missing(&self) -> TokenStream {
+        let name = &self.name;
+        match self.kind {
+            Kind::Required(_) | Kind::Generic(..) => quote!(#name: ::whiplash::component::Missing),
+            Kind::Optional(_) => quote!(#name: ::core::option::Option::None),
+            Kind::Children => quote!(#name: ::core::default::Default::default()),
+        }
+    }
+
+    /// The type of the field once a required property is given.
+    fn given(&self) -> Option<TokenStream> {
+        let ty = &self.ty;
+        match &self.kind {
+            Kind::Required(_) => Some(quote!(::whiplash::component::Given<#ty>)),
+            Kind::Generic(slot, _) => Some(quote!(::whiplash::component::Given<#slot>)),
+            Kind::Optional(_) | Kind::Children => None,
+        }
+    }
+
+    /// What the function gets for it.
+    fn value(&self) -> TokenStream {
+        let name = &self.name;
+        match &self.kind {
+            Kind::Required(_) | Kind::Generic(..) => quote!(self.#name.0),
+            Kind::Optional(default) => {
+                let convert = self.convert();
+                quote!(self.#name.unwrap_or_else(|| #convert(#default)))
+            }
+            Kind::Children => quote!(self.#name),
         }
     }
 }
@@ -111,66 +159,80 @@ fn prop_value(ty: &Type) -> Option<&Type> {
     }
 }
 
-pub fn expand(mut function: ItemFn) -> Result<TokenStream> {
-    let visibility = function.vis.clone();
-    let (docs, attributes) = std::mem::take(&mut function.attrs)
-        .into_iter()
-        .partition::<Vec<_>, _>(|a| a.path().is_ident("doc"));
-    function.attrs = attributes;
-    function.attrs.push(parse_quote!(#[allow(non_snake_case)]));
-    function.vis = syn::Visibility::Inherited;
+struct Component {
+    docs: Vec<Attribute>,
+    visibility: Visibility,
+    /// Builds the view, without what is part of the type.
+    function: ItemFn,
+    /// The type parameters of the function, without and with their bounds.
+    generics: Vec<Ident>,
+    bounded: TokenStream,
+    properties: Vec<Property>,
+}
 
-    let signature = &function.sig;
-    if let Some(wrong) = signature.asyncness {
-        return Err(Error::new(wrong.span(), "a component cannot be async"));
+pub fn expand(function: ItemFn) -> Result<TokenStream> {
+    Component::new(function).map(|component| component.expand())
+}
+
+impl Component {
+    fn new(mut function: ItemFn) -> Result<Self> {
+        if let Some(wrong) = function.sig.asyncness {
+            return Err(Error::new(wrong.span(), "a component cannot be async"));
+        }
+        let (docs, attributes) = std::mem::take(&mut function.attrs)
+            .into_iter()
+            .partition(|a| a.path().is_ident("doc"));
+        function.attrs = attributes;
+        function.attrs.push(parse_quote!(#[allow(non_snake_case)]));
+        let visibility = std::mem::replace(&mut function.vis, Visibility::Inherited);
+
+        let mut generics = Vec::new();
+        let mut bounded = TokenStream::new();
+        for parameter in &function.sig.generics.params {
+            let GenericParam::Type(parameter) = parameter else {
+                let message = "a component can only be generic over types";
+                return Err(Error::new(parameter.span(), message));
+            };
+            generics.push(parameter.ident.clone());
+            bounded.extend(quote!(#parameter,));
+        }
+        let arguments = function.sig.inputs.iter_mut().enumerate();
+        let properties = arguments.map(|(i, argument)| Property::new(argument, i));
+        let properties = properties.collect::<Result<_>>()?;
+        Ok(Self {
+            docs,
+            visibility,
+            function,
+            generics,
+            bounded,
+            properties,
+        })
     }
-    let mut generics = Vec::new();
-    for parameter in &signature.generics.params {
-        let GenericParam::Type(parameter) = parameter else {
-            let message = "a component can only be generic over types";
-            return Err(Error::new(parameter.span(), message));
-        };
-        generics.push(parameter.ident.clone());
+
+    /// The type parameters of all properties that have to be given.
+    fn slots(&self) -> Vec<&Ident> {
+        self.properties.iter().filter_map(Property::slot).collect()
     }
-    let arguments = function.sig.inputs.iter_mut().enumerate();
-    let properties = arguments.map(|(i, argument)| Property::new(argument, i));
-    let properties = properties.collect::<Result<Vec<_>>>()?;
 
-    let signature = &function.sig;
-    let name = &signature.ident;
-    let bounded = &signature.generics.params;
-    let bounded = bounded.iter().map(|p| quote!(#p,)).collect::<TokenStream>();
-    let filter = &signature.generics.where_clause;
-    let slots = Vec::from_iter(properties.iter().filter_map(Property::slot));
-    let names = Vec::from_iter(properties.iter().map(|p| &p.name));
-    let missing = slots.iter().map(|_| quote!(::whiplash::component::Missing));
-
-    let fields = properties
-        .iter()
-        .map(|Property { name, ty, kind, .. }| match kind {
-            Kind::Required(slot) | Kind::Generic(slot, _) => quote!(#name: #slot),
-            Kind::Optional(_) => quote!(#name: ::core::option::Option<#ty>),
-            Kind::Children => quote!(#name: #ty),
-        });
-    let nothing = properties
-        .iter()
-        .map(|Property { name, kind, .. }| match kind {
-            Kind::Required(_) | Kind::Generic(..) => quote!(#name: ::whiplash::component::Missing),
-            Kind::Optional(_) => quote!(#name: ::core::option::Option::None),
-            Kind::Children => quote!(#name: ::core::default::Default::default()),
-        });
-    let methods = properties.iter().map(|property| {
+    /// The method that gives `property`, if it has one.
+    fn method(&self, property: &Property) -> Option<TokenStream> {
+        let Self {
+            generics, bounded, ..
+        } = self;
         let Property {
             name: field,
             docs,
-            ty,
             kind,
+            ..
         } = property;
+        let name = &self.function.sig.ident;
+        let filter = &self.function.sig.generics.where_clause;
+        let slots = self.slots();
         let (takes, value) = property.conversion();
-        let (slot, bounds) = match kind {
-            Kind::Children => return TokenStream::new(),
+        let (slot, parameter, takes, value) = match kind {
+            Kind::Children => return None,
             Kind::Optional(_) => {
-                return quote! {
+                return Some(quote! {
                     impl<#bounded #(#slots),*> #name<#(#generics,)* #(#slots),*> #filter {
                         #(#docs)*
                         pub fn #field(mut self, value: #takes) -> Self {
@@ -178,30 +240,32 @@ pub fn expand(mut function: ItemFn) -> Result<TokenStream> {
                             self
                         }
                     }
-                };
+                });
             }
-            Kind::Required(slot) => (slot, None),
-            Kind::Generic(slot, bounds) => (slot, Some(bounds)),
+            Kind::Required(slot) => (slot, None, takes, value),
+            Kind::Generic(slot, bounds) => {
+                let parameter = quote!(<#slot: #bounds>);
+                (slot, Some(parameter), quote!(#slot), quote!(value))
+            }
         };
-        let others = slots.iter().filter(|other| **other != slot);
-        let before = slots.iter().map(|other| match *other == slot {
-            true => quote!(::whiplash::component::Missing),
-            false => quote!(#other),
-        });
-        let given = match bounds {
-            Some(_) => quote!(#slot),
-            None => quote!(#ty),
+        let others = slots.iter().filter(|&&other| other != slot);
+        // The type parameters, with something else for this property.
+        let with = |this: TokenStream| {
+            let slots = slots.iter();
+            Vec::from_iter(slots.map(|&other| {
+                if other == slot {
+                    this.clone()
+                } else {
+                    quote!(#other)
+                }
+            }))
         };
-        let after = slots.iter().map(|other| match *other == slot {
-            true => quote!(::whiplash::component::Given<#given>),
-            false => quote!(#other),
-        });
-        let rest = names.iter().filter(|other| **other != field);
-        let (parameter, takes, value) = match bounds {
-            Some(bounds) => (quote!(<#slot: #bounds>), quote!(#slot), quote!(value)),
-            None => (TokenStream::new(), takes, value),
-        };
-        quote! {
+        let before = with(quote!(::whiplash::component::Missing));
+        let given = property.given();
+        let after = with(quote!(#given));
+        let rest = self.properties.iter().map(|p| &p.name);
+        let rest = rest.filter(|&other| other != field);
+        Some(quote! {
             impl<#bounded #(#others),*> #name<#(#generics,)* #(#before),*> #filter {
                 #(#docs)*
                 pub fn #field #parameter(self, value: #takes) -> #name<#(#generics,)* #(#after),*> {
@@ -213,82 +277,91 @@ pub fn expand(mut function: ItemFn) -> Result<TokenStream> {
                     }
                 }
             }
-        }
-    });
-    let bounds = properties
-        .iter()
-        .filter_map(|property| match &property.kind {
-            Kind::Generic(slot, bounds) => Some(quote!(#slot: #bounds)),
-            _ => None,
-        });
-    let given = properties
-        .iter()
-        .filter_map(|Property { ty, kind, .. }| match kind {
-            Kind::Required(_) => Some(quote!(::whiplash::component::Given<#ty>)),
-            Kind::Generic(slot, _) => Some(quote!(::whiplash::component::Given<#slot>)),
-            _ => None,
-        });
-    let values = properties
-        .iter()
-        .map(|Property { name, ty, kind, .. }| match kind {
-            Kind::Required(_) | Kind::Generic(..) => quote!(self.#name.0),
-            Kind::Optional(default) => {
-                let convert = match prop_value(ty) {
-                    Some(_) => quote!(::whiplash::IntoProp::into_prop),
-                    None => quote!(::whiplash::component::IntoValue::into_value),
-                };
-                quote!(self.#name.unwrap_or_else(|| #convert(#default)))
-            }
-            Kind::Children => quote!(self.#name),
-        });
-    let children = properties
-        .iter()
-        .filter(|p| matches!(p.kind, Kind::Children));
-    let container = children.map(|Property { name: field, .. }| {
-        quote! {
+        })
+    }
+
+    /// What takes the views in braces, if there is a property for them.
+    fn container(&self) -> Option<TokenStream> {
+        let Self {
+            generics, bounded, ..
+        } = self;
+        let name = &self.function.sig.ident;
+        let filter = &self.function.sig.generics.where_clause;
+        let slots = self.slots();
+        let mut properties = self.properties.iter();
+        let field = &properties.find(|p| matches!(p.kind, Kind::Children))?.name;
+        Some(quote! {
             impl<#bounded #(#slots),*> ::whiplash::Container for #name<#(#generics,)* #(#slots),*> #filter {
                 fn child(mut self, child: impl ::whiplash::View) -> Self {
                     self.#field = ::whiplash::Container::child(self.#field, child);
                     self
                 }
             }
-        }
-    });
+        })
+    }
 
-    Ok(quote! {
-        #(#docs)*
-        #visibility struct #name<#bounded #(#slots),*> #filter {
-            #(#fields,)*
-            __changes: ::whiplash::component::Changes,
-            __generics: ::core::marker::PhantomData<fn() -> (#(#generics,)*)>,
-        }
+    fn expand(&self) -> TokenStream {
+        let Self {
+            docs,
+            visibility,
+            function,
+            generics,
+            bounded,
+            properties,
+        } = self;
+        let name = &function.sig.ident;
+        let filter = &function.sig.generics.where_clause;
+        let slots = self.slots();
+        let nothing = slots.iter().map(|_| quote!(::whiplash::component::Missing));
+        let fields = properties.iter().map(Property::field);
+        let missing = properties.iter().map(Property::missing);
+        let given = properties.iter().filter_map(Property::given);
+        let values = properties.iter().map(Property::value);
+        let bounds = properties
+            .iter()
+            .filter_map(|property| match &property.kind {
+                Kind::Generic(slot, bounds) => Some(quote!(#slot: #bounds)),
+                _ => None,
+            });
+        let methods = properties
+            .iter()
+            .filter_map(|property| self.method(property));
+        let container = self.container();
+        quote! {
+            #(#docs)*
+            #visibility struct #name<#bounded #(#slots),*> #filter {
+                #(#fields,)*
+                __changes: ::whiplash::component::Changes,
+                __generics: ::core::marker::PhantomData<fn() -> (#(#generics,)*)>,
+            }
 
-        impl<#bounded> ::core::default::Default for #name<#(#generics,)* #(#missing),*> #filter {
-            fn default() -> Self {
-                Self {
-                    #(#nothing,)*
-                    __changes: ::core::default::Default::default(),
-                    __generics: ::core::marker::PhantomData,
+            impl<#bounded> ::core::default::Default for #name<#(#generics,)* #(#nothing),*> #filter {
+                fn default() -> Self {
+                    Self {
+                        #(#missing,)*
+                        __changes: ::core::default::Default::default(),
+                        __generics: ::core::marker::PhantomData,
+                    }
+                }
+            }
+
+            #(#methods)*
+
+            #container
+
+            impl<#bounded #(#slots),*> ::whiplash::Styled for #name<#(#generics,)* #(#slots),*> #filter {
+                fn change(mut self, change: impl ::core::ops::FnOnce(::whiplash::NodeId) + 'static) -> Self {
+                    self.__changes.push(change);
+                    self
+                }
+            }
+
+            impl<#bounded #(#bounds),*> ::whiplash::View for #name<#(#generics,)* #(#given),*> #filter {
+                fn node(self) -> ::whiplash::NodeId {
+                    #function
+                    self.__changes.apply(::whiplash::View::node(#name(#(#values),*)))
                 }
             }
         }
-
-        #(#methods)*
-
-        #(#container)*
-
-        impl<#bounded #(#slots),*> ::whiplash::Styled for #name<#(#generics,)* #(#slots),*> #filter {
-            fn change(mut self, change: impl ::core::ops::FnOnce(::whiplash::NodeId) + 'static) -> Self {
-                self.__changes.push(change);
-                self
-            }
-        }
-
-        impl<#bounded #(#bounds),*> ::whiplash::View for #name<#(#generics,)* #(#given),*> #filter {
-            fn node(self) -> ::whiplash::NodeId {
-                #function
-                self.__changes.apply(::whiplash::View::node(#name(#(#values),*)))
-            }
-        }
-    })
+    }
 }
