@@ -16,7 +16,7 @@ use crate::tree::element::Element;
 const FALLBACK_WIDTH: f32 = 200.0;
 const CARET_WIDTH: f32 = 1.5;
 /// Stands for each letter of a secret text.
-const MASK: &str = "\u{2022}";
+pub(super) const MASK: &str = "\u{2022}";
 
 /// Bytes before the caret that input methods are told at most, far less than
 /// fit into a message on Wayland.
@@ -44,17 +44,17 @@ pub struct Field {
     layout: TextLayout,
     hint: TextLayout,
     /// Where the caret can be in the text as shown, by its bytes.
-    stops: Vec<Stop>,
-    line_height: f32,
+    pub(super) stops: Vec<Stop>,
+    pub(super) line_height: f32,
     /// How far the text is moved right to start there.
     indent: f32,
     /// How far a single line is moved left to keep the caret in view.
-    scrolled: f32,
+    pub(super) scrolled: f32,
 }
 
 impl Field {
     /// The text with what is being composed in it.
-    fn shown(&self) -> String {
+    pub(super) fn shown(&self) -> String {
         let (before, after) = self.line.text.split_at(self.line.caret);
         [before, &self.preedit.text, after].concat()
     }
@@ -62,15 +62,16 @@ impl Field {
     /// The text as others may know it.
     #[cfg(feature = "accessibility")]
     pub fn told(&self) -> String {
+        let shown = self.shown();
         if self.secret {
-            MASK.repeat(self.line.text.graphemes(true).count())
+            MASK.repeat(shown.graphemes(true).count())
         } else {
-            self.line.text.clone()
+            shown
         }
     }
 
     /// The caret among the bytes of what is shown.
-    fn shown_caret(&self) -> usize {
+    pub(super) fn shown_caret(&self) -> usize {
         self.line.caret + self.preedit.caret.min(self.preedit.text.len())
     }
 
@@ -89,7 +90,7 @@ impl Field {
     }
 
     /// The byte of the text for one of what is shown.
-    fn typed(&self, at: usize) -> usize {
+    pub(super) fn typed(&self, at: usize) -> usize {
         let composed = at.saturating_sub(self.line.caret);
         at - composed.min(self.preedit.text.len())
     }

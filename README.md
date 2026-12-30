@@ -168,7 +168,6 @@ back buffer, as here.
 ## Known limits
 
 - One window per process.
-- Screen readers get the content of a text field, but not where its caret is.
 - Needs a window system; it does not draw to a display directly.
 
 ## Licence

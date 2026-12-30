@@ -1,6 +1,8 @@
 //! A field to type text into.
 
 mod field;
+#[cfg(feature = "accessibility")]
+mod runs;
 
 pub(crate) use self::field::Field;
 
@@ -116,6 +118,14 @@ impl TextInput {
         with_tree(|t| {
             t.nodes[node].typing = Some(Typing {
                 on_compose: Rc::new(move |change| typist.compose(change)),
+                #[cfg(feature = "accessibility")]
+                on_select: Rc::new(move |anchor, caret| {
+                    typist.settle();
+                    typist.edit(|e| {
+                        e.place(anchor, false);
+                        e.place(caret, true);
+                    });
+                }),
                 field,
                 area: |element| Some(element.downcast_ref::<Field>()?.typing_area()),
             });

@@ -24,6 +24,9 @@ pub(crate) type ScrollHandler = Rc<dyn Fn(f32, f32)>;
 /// How a node that text is typed into works with an input method.
 pub(crate) struct Typing {
     pub on_compose: Rc<dyn Fn(Compose)>,
+    /// Selects the text from one byte to another, where the caret goes.
+    #[cfg(feature = "accessibility")]
+    pub on_select: Rc<dyn Fn(usize, usize)>,
     /// The node that shows the text.
     pub field: NodeId,
     /// Describes what is typed in the element of `field`, relative to it.

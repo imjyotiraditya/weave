@@ -1,8 +1,8 @@
 //! What screen readers and similar programs are told, through AccessKit.
 
 use accesskit::{
-    Action, ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, Node, NodeId,
-    Rect, Role, TreeId, TreeInfo, TreeUpdate,
+    Action, ActionData, ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, Node,
+    NodeId, Rect, Role, TextDirection, TextPosition, TextSelection, TreeId, TreeInfo, TreeUpdate,
 };
 use accesskit_winit::Adapter;
 use slotmap::{Key as _, KeyData};
@@ -99,6 +99,25 @@ fn number(id: tree::NodeId) -> NodeId {
     NodeId(id.data().as_ffi())
 }
 
+/// The numbers of nodes have this bit set, so without it there is room for the
+/// runs of text in a field.
+const IS_NODE: u64 = 1 << 32;
+
+/// The number of a run in the element of `field`.
+fn run_number(field: tree::NodeId, run: usize) -> NodeId {
+    let index = number(field).0 & (IS_NODE - 1);
+    NodeId((run as u64 * 2 * IS_NODE) | index)
+}
+
+/// The run that has this number in its field.
+fn run_of(number: NodeId) -> usize {
+    (number.0 / (2 * IS_NODE)) as usize
+}
+
+fn field_of<'a>(tree: &'a Tree, typing: &Typing) -> Option<&'a Field> {
+    tree.nodes.get(typing.field)?.element.downcast_ref()
+}
+
 struct Teller<'a> {
     tree: &'a Tree,
     scale: f32,
@@ -118,8 +137,9 @@ impl Teller<'_> {
         let enabled = enabled && node.style.enabled;
 
         let mut about = self.about(node);
-        // The parts of a text field are told as one.
-        if node.typing.is_none() {
+        if let Some(typing) = &node.typing {
+            self.add_text(&mut about, typing);
+        } else {
             let children = node.children.iter();
             let children =
                 children.filter_map(|&child| self.visit(child, offset - node.scroll, enabled));
@@ -129,13 +149,7 @@ impl Teller<'_> {
             return None;
         }
         if !flows {
-            let area = node.rect.translate(offset).scale(self.scale);
-            about.set_bounds(Rect {
-                x0: area.x().into(),
-                y0: area.y().into(),
-                x1: area.right().into(),
-                y1: area.bottom().into(),
-            });
+            about.set_bounds(bounds(node.rect.translate(offset).scale(self.scale)));
         }
         if node.style.clip || node.style.scroll {
             about.set_clips_children();
@@ -145,12 +159,60 @@ impl Teller<'_> {
         } else if node.on_click.is_some() {
             about.add_action(Action::Click);
         }
+        if enabled && node.typing.is_some() {
+            about.add_action(Action::SetTextSelection);
+        }
         if enabled && node.takes_focus() {
             about.add_action(Action::Focus);
         }
         about.add_action(Action::ScrollIntoView);
         self.nodes.push((number(id), about));
         Some(number(id))
+    }
+
+    /// Adds the text of a field, line by line, and where its caret is.
+    fn add_text(&mut self, about: &mut Node, typing: &Typing) {
+        let Some(field) = field_of(self.tree, typing) else {
+            return;
+        };
+        let runs = field.runs();
+        let origin = self.tree.screen_origin(typing.field).unwrap_or_default();
+        let id = |run| run_number(typing.field, run);
+        for (i, run) in runs.iter().enumerate() {
+            let mut line = Node::new(Role::TextRun);
+            line.set_bounds(bounds(run.area.translate(origin).scale(self.scale)));
+            line.set_value(run.text.as_str());
+            line.set_character_lengths(&*run.lengths);
+            line.set_word_starts(&*run.words);
+            let (area, scale) = (run.area, self.scale);
+            let place = |&[left, right]: &[f32; 2]| match run.right_to_left {
+                true => (area.right() - right) * scale,
+                false => (left - area.x()) * scale,
+            };
+            let width = |[left, right]: &[f32; 2]| (right - left) * scale;
+            line.set_character_positions(Vec::from_iter(run.sides.iter().map(place)));
+            line.set_character_widths(Vec::from_iter(run.sides.iter().map(width)));
+            line.set_text_direction(match run.right_to_left {
+                true => TextDirection::RightToLeft,
+                false => TextDirection::LeftToRight,
+            });
+            if run.continues {
+                line.set_next_on_line(id(i + 1));
+            }
+            if i > 0 && runs[i - 1].continues {
+                line.set_previous_on_line(id(i - 1));
+            }
+            self.nodes.push((id(i), line));
+        }
+        about.set_children(Vec::from_iter((0..runs.len()).map(id)));
+        if !runs.is_empty() {
+            let place = |[run, character_index]: [usize; 2]| TextPosition {
+                node: id(run),
+                character_index,
+            };
+            let [anchor, focus] = field.told_selection(&runs).map(place);
+            about.set_text_selection(TextSelection { anchor, focus });
+        }
     }
 
     /// What the node is, and the state it is in.
@@ -215,8 +277,7 @@ impl Teller<'_> {
     }
 
     fn about_field(&self, typing: &Typing) -> Node {
-        let field = self.tree.nodes.get(typing.field);
-        let Some(field) = field.and_then(|node| node.element.downcast_ref::<Field>()) else {
+        let Some(field) = field_of(self.tree, typing) else {
             return Node::new(Role::TextInput);
         };
         let mut about = Node::new(match field.lines {
@@ -227,6 +288,15 @@ impl Teller<'_> {
         about.set_value(field.told());
         about.set_placeholder(field.placeholder.as_str());
         about
+    }
+}
+
+fn bounds(area: crate::geometry::Rect) -> Rect {
+    Rect {
+        x0: area.x().into(),
+        y0: area.y().into(),
+        x1: area.right().into(),
+        y1: area.bottom().into(),
     }
 }
 
@@ -259,8 +329,27 @@ fn act(request: &ActionRequest) {
         Action::Focus => focus(Some(id), true),
         Action::Increment => press(id, NamedKey::ArrowUp),
         Action::Decrement => press(id, NamedKey::ArrowDown),
+        Action::SetTextSelection => {
+            if let Some(ActionData::SetTextSelection(selection)) = &request.data {
+                select(id, selection);
+            }
+        }
         Action::ScrollIntoView => with_tree(|t| t.request_reveal(id)),
         _ => {}
+    }
+}
+
+fn select(id: tree::NodeId, selection: &TextSelection) {
+    let found = with_tree(|t| {
+        let typing = t.nodes[id].typing.as_ref()?;
+        let field = field_of(t, typing)?;
+        let runs = field.runs();
+        let byte = |at: TextPosition| field.byte_of(&runs, [run_of(at.node), at.character_index]);
+        let (anchor, caret) = (byte(selection.anchor)?, byte(selection.focus)?);
+        Some((typing.on_select.clone(), anchor, caret))
+    });
+    if let Some((on_select, anchor, caret)) = found {
+        on_select(anchor, caret);
     }
 }
 
@@ -279,10 +368,24 @@ mod tests {
     use crate::prelude::*;
     use crate::tree::layout::layout;
 
-    /// What a reader finds, one line for each node.
+    /// What a reader is told about `view` in a window 300 wide, at scale 2.
+    fn tell(view: impl View) -> Reading {
+        let font = epaint_default_fonts::UBUNTU_LIGHT;
+        register_font("Ubuntu", FontWeight::REGULAR, font).expect("the font is valid");
+        let theme = Theme::default().font_family("Ubuntu");
+        let node = view.node();
+        let update = with_tree(|t| {
+            t.root = Some(node);
+            layout(t, Size::new(300.0, 600.0), &theme);
+            describe(t, "Test", 2.0)
+        });
+        Reading::new(update, true)
+    }
+
+    /// The same, one line for each node.
     fn read(view: impl View) -> Vec<String> {
         fn add(node: NodeRef<'_>, lines: &mut Vec<String>) {
-            if node.role() != Role::GenericContainer {
+            if !matches!(node.role(), Role::GenericContainer | Role::TextRun) {
                 let mut line = format!("{:?}", node.role());
                 for text in [node.label(), node.value()].into_iter().flatten() {
                     line += &format!(" {text:?}");
@@ -304,17 +407,8 @@ mod tests {
             node.children().for_each(|child| add(child, lines));
         }
 
-        let font = epaint_default_fonts::UBUNTU_LIGHT;
-        register_font("Ubuntu", FontWeight::REGULAR, font).expect("the font is valid");
-        let theme = Theme::default().font_family("Ubuntu");
-        let node = view.node();
-        let update = with_tree(|t| {
-            t.root = Some(node);
-            layout(t, Size::new(300.0, 600.0), &theme);
-            describe(t, "Test", 2.0)
-        });
         let mut lines = Vec::new();
-        add(Reading::new(update, true).state().root(), &mut lines);
+        add(tell(view).state().root(), &mut lines);
         lines
     }
 
@@ -409,6 +503,131 @@ mod tests {
         // A view that is gone in the meantime.
         with_tree(|t| t.remove(switch));
         ask(Action::Click, switch);
+    }
+
+    /// A field of `lines` lines over the whole window, and its number.
+    fn field(text: &str, lines: usize) -> (NodeId, Reading) {
+        let text = signal(text.to_owned());
+        let field = view! { TextInput(text, lines: lines) }.node();
+        (number(field), tell(field))
+    }
+
+    fn find(reading: &Reading, id: NodeId) -> NodeRef<'_> {
+        fn within(node: NodeRef<'_>, id: NodeId) -> Option<NodeRef<'_>> {
+            if node.locate().0 == id {
+                return Some(node);
+            }
+            node.children().find_map(|child| within(child, id))
+        }
+        within(reading.state().root(), id).expect("it is told")
+    }
+
+    /// The letters before the start of the selection and before the caret.
+    fn selected(reading: &Reading, id: NodeId) -> [usize; 2] {
+        let node = find(reading, id);
+        let anchor = node.text_selection_anchor().expect("it has an anchor");
+        let caret = node.text_selection_focus().expect("it has a caret");
+        [anchor, caret].map(|at| at.to_global_usv_index())
+    }
+
+    /// Selects between two letters, and reads the field again.
+    fn select_letters(reading: &Reading, id: NodeId, letters: [usize; 2]) -> Reading {
+        let node = find(reading, id);
+        let place = |at| {
+            let at = node.text_position_from_global_usv_index(at);
+            at.expect("the text is that long").to_raw()
+        };
+        let [anchor, focus] = letters.map(place);
+        act(&ActionRequest {
+            action: Action::SetTextSelection,
+            target_tree: TreeId::ROOT,
+            target_node: id,
+            data: Some(ActionData::SetTextSelection(TextSelection {
+                anchor,
+                focus,
+            })),
+        });
+        tell(tree::NodeId::from(KeyData::from_ffi(id.0)))
+    }
+
+    #[test]
+    fn a_reader_follows_the_caret() {
+        // The second paragraph wraps and the last one is empty.
+        let text = format!("one\n{}\nthree\n", "two ".repeat(30));
+        let (id, reading) = field(&text, 9);
+        let node = find(&reading, id);
+        assert_eq!(node.document_range().text(), text);
+        assert_eq!(selected(&reading, id), [text.len(); 2]);
+
+        let second = node.document_start().forward_to_line_start();
+        assert_eq!(second.to_global_usv_index(), 4);
+        assert!(!second.forward_to_line_start().is_paragraph_start());
+        assert_eq!(second.forward_to_word_start().to_global_usv_index(), 8);
+
+        for letters in [[0, 0], [3, 3], [4, 60], [60, 4], [text.len(), 124]] {
+            let reading = select_letters(&reading, id, letters);
+            assert_eq!(selected(&reading, id), letters);
+        }
+    }
+
+    #[test]
+    fn letters_are_where_they_show() {
+        let (id, reading) = field("ab\n\u{5d0}\u{5d1}\u{5d2}", 3);
+        let node = find(&reading, id);
+        let area = node.bounding_box().expect("it has a place");
+        let boxes = |letters: [usize; 2]| {
+            let reading = select_letters(&reading, id, letters);
+            let node = find(&reading, id);
+            let range = node.text_selection().expect("it is told");
+            range.bounding_boxes()[0]
+        };
+        let (a, b) = (boxes([0, 1]), boxes([1, 2]));
+        assert!(area.x0 < a.x0 && a.x0 < a.x1 && a.x1 <= b.x0 && b.x1 < area.x1);
+        // Written from the right.
+        let (first, last) = (boxes([3, 4]), boxes([5, 6]));
+        assert!(first.y0 >= a.y1 && last.x1 <= first.x0);
+    }
+
+    #[test]
+    fn a_secret_text_is_told_as_dots() {
+        let secret = signal("a\u{e9}\u{1f600}d".to_owned());
+        let node = view! { TextInput(secret, secret: true) }.node();
+        let (id, reading) = (number(node), tell(node));
+        let field = find(&reading, id);
+        assert_eq!(field.document_range().text(), "\u{2022}".repeat(4));
+        let reading = select_letters(&reading, id, [1, 3]);
+        assert_eq!(selected(&reading, id), [1, 3]);
+    }
+
+    #[test]
+    fn long_lines_and_letters_are_told_whole() {
+        // A letter of 601 bytes, more than can be told of one.
+        let letter = format!("a{}", "\u{301}".repeat(300));
+        let text = format!("{}{letter}b", "word ".repeat(100));
+        let (id, reading) = field(&text, 1);
+        let node = find(&reading, id);
+        assert_eq!(node.document_range().text(), text);
+        assert!(
+            node.document_start()
+                .forward_to_line_end()
+                .is_document_end()
+        );
+        let reading = select_letters(&reading, id, [300, 500]);
+        assert_eq!(selected(&reading, id), [300, 500]);
+    }
+
+    #[test]
+    fn text_has_numbers_of_its_own() {
+        let nodes = [(); 3].map(|()| view! { Stack() }.node());
+        with_tree(|t| t.remove(nodes[1]));
+        let again = view! { Stack() }.node();
+        for node in [nodes[0], again, nodes[2]] {
+            assert_ne!(number(node).0 & IS_NODE, 0);
+            for run in [0, 1, 1 << 20] {
+                assert_eq!(run_number(node, run).0 & IS_NODE, 0);
+                assert_eq!(run_of(run_number(node, run)), run);
+            }
+        }
     }
 
     #[test]
