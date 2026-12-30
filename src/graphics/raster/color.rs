@@ -65,6 +65,38 @@ pub fn over(under: u32, color: u32) -> u32 {
     (pair(under, color) | pair(under >> 8, color >> 8) << 8) & RGB
 }
 
+/// `color` in front of a row, as strong as `mask` says for each pixel.
+pub fn mask_row(row: &mut [u32], mask: &[u8], color: u32) {
+    let (blocks, rest) = row.as_chunks_mut::<8>();
+    let (masks, mask_rest) = mask.as_chunks::<8>();
+    for (block, mask) in blocks.iter_mut().zip(masks) {
+        match u64::from_ne_bytes(*mask) {
+            0 => {}
+            u64::MAX => fill_row(block, color),
+            _ => mask_block(block, mask, color),
+        }
+    }
+    for (under, &share) in rest.iter_mut().zip(mask_rest) {
+        *under = over(*under, multiply(color, u32::from(share) * 0x0101_0101));
+    }
+}
+
+/// [`over`] and [`multiply`] without their shortcuts, so that the compiler
+/// computes several pixels at once.
+fn mask_block(block: &mut [u32; 8], mask: &[u8; 8], color: u32) {
+    let (even, odd, alpha) = (color & PAIR, (color >> 8) & 255, color >> 24);
+    for (under, &share) in block.iter_mut().zip(mask) {
+        let share = u32::from(share);
+        let through = 255 - divide(alpha * share);
+        let pair = |under: u32, color: u32| {
+            let sum = divide((under & PAIR) * through) + divide(color * share);
+            let full = ((sum >> 8) & 0x0001_0001) * 255;
+            (sum | full) & PAIR
+        };
+        *under = pair(*under, even) | pair(*under >> 8, odd) << 8;
+    }
+}
+
 pub fn fill_row(row: &mut [u32], color: u32) {
     if color >> 24 == 255 {
         row.fill(color & RGB);
@@ -89,5 +121,25 @@ mod tests {
         }
         assert_eq!(blend(0, u32::MAX, 128), 0x8080_8080);
         assert_eq!(multiply(0x80ff_4000, 0x80ff_ffff), 0x40ff_4000);
+    }
+
+    #[test]
+    fn a_row_gets_the_colours_of_its_pixels() {
+        let mask = Vec::from_iter(0..=255);
+        // Opaque, faded, transparent, and brighter than its alpha.
+        for color in [0xffe6_edf3, u32::MAX, 0x8040_8010, 0, 0x20ff_c080] {
+            for under in [0, RGB, 0x0012_80fe] {
+                // Rows that start and end anywhere, some of one strength only.
+                for part in [&mask[..], &mask[3..250], &mask[7..9], &[255; 19], &[0; 19]] {
+                    let expected = part.iter().map(|&share| {
+                        let texel = u32::from(share) * 0x0101_0101;
+                        over(under, multiply(color, texel))
+                    });
+                    let mut row = vec![under; part.len()];
+                    mask_row(&mut row, part, color);
+                    assert_eq!(row, Vec::from_iter(expected), "{color:#x} on {under:#x}");
+                }
+            }
+        }
     }
 }

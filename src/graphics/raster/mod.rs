@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use self::boxes::{CornerCache, draw_box};
-use self::color::{RGB, multiply, over, pack};
+use self::color::{RGB, mask_row, pack};
 use self::texture::{Texels, Texture};
 use self::triangles::Triangles;
 use super::batch::{Batches, Command, Draw, pixels};
@@ -206,12 +206,7 @@ impl Raster {
         for row in y.max(top)..(y + height).min(bottom) {
             let start = (v + (row - y) as usize) * stride + u + (columns.start - x) as usize;
             let pixels = target.row(row, &columns);
-            for (under, &opacity) in pixels.iter_mut().zip(&mask[start..]) {
-                if opacity != 0 {
-                    let texel = u32::from(opacity) * 0x0101_0101;
-                    *under = over(*under, multiply(color, texel));
-                }
-            }
+            mask_row(pixels, &mask[start..start + pixels.len()], color);
         }
     }
 }
