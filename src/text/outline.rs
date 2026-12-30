@@ -3,6 +3,8 @@
 use skrifa::outline::OutlinePen;
 use zeno::{Command, Mask, PathBuilder};
 
+use super::atlas::LARGEST_GLYPH;
+
 /// An outline in pixels, with y pointing down.
 #[derive(Default)]
 pub struct Outline {
@@ -30,9 +32,17 @@ impl Outline {
         [x + self.shift, -y]
     }
 
-    /// The share of each pixel that is inside. `None` if there is no area.
+    /// The share of each pixel that is inside. `None` if there is no area, or
+    /// more than the atlas has room for.
     pub fn fill(&self) -> Option<Bitmap> {
-        let (mut pixels, place) = Mask::new(&self.path).render();
+        let mut mask = Mask::new(&self.path);
+        let mut size = [0; 2];
+        mask.inspect(|_, width, height| size = [width, height]);
+        if size.iter().any(|&side| side > LARGEST_GLYPH) {
+            log::warn!("a letter of {size:?} pixels is too large to be drawn");
+            return None;
+        }
+        let (mut pixels, place) = mask.render();
         if pixels.is_empty() {
             return None;
         }
@@ -91,6 +101,18 @@ mod tests {
         let square = draw(&[[1.0, 1.0], [4.0, 1.0], [4.0, 3.0], [1.0, 3.0]]);
         assert_eq!((square.at, square.size), ([1, -3], [3, 2]));
         assert!(square.pixels.iter().all(|&p| p == 255));
+    }
+
+    #[test]
+    fn a_letter_too_large_for_the_atlas_is_left_out() {
+        for side in [LARGEST_GLYPH as f32 + 1.0, 1e30] {
+            let mut outline = Outline::default();
+            outline.move_to(0.0, 0.0);
+            outline.line_to(side, 0.0);
+            outline.line_to(0.0, side);
+            outline.close();
+            assert!(outline.fill().is_none());
+        }
     }
 
     #[test]

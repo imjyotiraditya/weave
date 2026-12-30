@@ -8,6 +8,8 @@ const FIRST_HEIGHT: u32 = 64;
 const MAX_HEIGHT: u32 = 2048;
 /// Space around each glyph, so that turned text does not show its neighbours.
 const GAP: u32 = 1;
+/// Longest side of a glyph that always fits into an empty atlas.
+pub const LARGEST_GLYPH: u32 = 1000;
 
 /// Glyphs of about the same height, side by side.
 struct Shelf {
