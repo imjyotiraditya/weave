@@ -34,8 +34,8 @@ pub fn draw_box(shape: &RoundBox, clip: Rect, target: &mut Target<'_>) {
         let tall = overlap(middle, rect.y(), rect.bottom());
         let (start, end) = (start.on_row(middle, &rect), end.on_row(middle, &rect));
         let first = within(start.first, left, right);
-        let last = within(end.first + 1.0, left, right).max(first);
-        let solid = within(start.solid + 1.0, first, last);
+        let last = within(end.first.ceil(), left, right).max(first);
+        let solid = within(start.solid.ceil(), first, last);
         Row {
             all: first..last,
             solid: solid..within(end.solid, solid, last),
@@ -44,7 +44,7 @@ pub fn draw_box(shape: &RoundBox, clip: Rect, target: &mut Target<'_>) {
             sides: [start, end],
         }
     };
-    let rows = within(rect.y(), top, bottom)..within(rect.bottom() + 1.0, top, bottom);
+    let rows = within(rect.y(), top, bottom)..within(rect.bottom().ceil(), top, bottom);
     // Between the corners all rows are the same.
     let straight = rect.y() + start.above.max(end.above) + 0.5
         ..rect.bottom() - start.below.max(end.below) - 0.5;
