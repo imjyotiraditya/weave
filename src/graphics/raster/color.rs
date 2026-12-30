@@ -143,7 +143,13 @@ fn over_eight(under: &mut [u32; 8], colors: Eight) {
     for (through, color) in through.iter_mut().zip(colors.as_chunks::<4>().0) {
         *through = gray(255 - color[3]);
     }
-    let below = scale(bytes(*under), bytes(through));
+    add_eight(under, bytes(through), colors);
+}
+
+/// Lets as much of eight pixels `through` and adds `colors`.
+#[inline(always)]
+fn add_eight(under: &mut [u32; 8], through: Eight, colors: Eight) {
+    let below = scale(bytes(*under), through);
     // A colour may be brighter than its alpha, to add light.
     let sum: Eight = std::array::from_fn(|i| below[i].saturating_add(colors[i]));
     for (under, sum) in under.iter_mut().zip(sum.as_chunks().0) {
@@ -164,8 +170,17 @@ pub fn fill_row(row: &mut [u32], color: u32) {
     if color >> 24 == 255 {
         row.fill(color & RGB);
     } else if color != 0 {
-        row.iter_mut()
-            .for_each(|under| *under = over(*under, color));
+        let (blocks, rest) = row.as_chunks_mut::<8>();
+        let (through, colors) = (
+            bytes([gray(255 - (color >> 24) as u8); 8]),
+            bytes([color; 8]),
+        );
+        for block in blocks {
+            add_eight(block, through, colors);
+        }
+        for under in rest {
+            *under = over(*under, color);
+        }
     }
 }
 
