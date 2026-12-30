@@ -11,6 +11,10 @@ pub mod mesh;
 pub mod paint;
 #[cfg(any(feature = "software", feature = "testing"))]
 pub mod raster;
+#[cfg_attr(
+    all(target_family = "wasm", not(feature = "software")),
+    allow(dead_code, reason = "a canvas has only one buffer")
+)]
 pub mod region;
 pub mod scene;
 mod shape;

@@ -6,7 +6,6 @@
 //! buffer.
 
 mod egl;
-mod painter;
 
 use std::ffi::CString;
 use std::num::NonZeroU32;
@@ -25,7 +24,7 @@ use raw_window_handle::HasWindowHandle;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{Window, WindowAttributes};
 
-use self::painter::Painter;
+use super::painter::Painter;
 use super::{Backend, Presented, renderer_error, window_error};
 use crate::color::Premultiplied;
 use crate::error::Error;
@@ -283,7 +282,7 @@ impl Backend for OpenGl {
         }
     }
 
-    fn restore(self: Box<Self>, window: &Window) -> Result<Box<dyn Backend>, Error> {
+    fn restore(self: Box<Self>, window: &Rc<Window>) -> Result<Box<dyn Backend>, Error> {
         let (config, vsync) = (self.config.clone(), self.vsync);
         // A window can only have one surface at a time.
         drop(self);

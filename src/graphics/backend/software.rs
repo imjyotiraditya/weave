@@ -107,7 +107,7 @@ impl Backend for Software {
         Ok(Presented::Shown)
     }
 
-    fn restore(self: Box<Self>, _: &Window) -> Result<Box<dyn Backend>, Error> {
+    fn restore(self: Box<Self>, _: &Rc<Window>) -> Result<Box<dyn Backend>, Error> {
         Ok(self)
     }
 }

@@ -13,10 +13,14 @@ use crate::app::App;
 use crate::color::Premultiplied;
 use crate::error::{Error, ErrorKind};
 
-#[cfg(feature = "opengl")]
+#[cfg(all(feature = "opengl", not(target_family = "wasm")))]
 mod opengl;
+#[cfg(feature = "opengl")]
+mod painter;
 #[cfg(feature = "software")]
 mod software;
+#[cfg(all(feature = "opengl", target_family = "wasm"))]
+mod webgl;
 
 #[cfg(not(any(feature = "opengl", feature = "software")))]
 compile_error!("whiplash needs one of the features `opengl` and `software` to draw");
@@ -27,7 +31,7 @@ compile_error!("whiplash needs one of the features `opengl` and `software` to dr
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Renderer {
-    /// The GPU, through OpenGL or OpenGL ES.
+    /// The GPU, through OpenGL or OpenGL ES, and WebGL 2 in a browser.
     #[cfg(feature = "opengl")]
     #[default]
     OpenGl,
@@ -80,7 +84,7 @@ pub(crate) trait Backend {
     fn present(&mut self, changed: &Region) -> Result<Presented, Error>;
 
     /// Starts again in the same window after the context was lost.
-    fn restore(self: Box<Self>, window: &Window) -> Result<Box<dyn Backend>, Error>;
+    fn restore(self: Box<Self>, window: &Rc<Window>) -> Result<Box<dyn Backend>, Error>;
 }
 
 /// Opens a window together with what draws it.
@@ -90,8 +94,10 @@ pub(crate) fn open(
     attributes: WindowAttributes,
 ) -> Result<(Rc<Window>, Box<dyn Backend>), Error> {
     match app.renderer {
-        #[cfg(feature = "opengl")]
+        #[cfg(all(feature = "opengl", not(target_family = "wasm")))]
         Renderer::OpenGl => opengl::open(event_loop, attributes, app.vsync),
+        #[cfg(all(feature = "opengl", target_family = "wasm"))]
+        Renderer::OpenGl => webgl::open(event_loop, attributes),
         #[cfg(feature = "software")]
         Renderer::Software => software::open(event_loop, attributes),
     }

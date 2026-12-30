@@ -112,13 +112,12 @@
 //!
 //! # Platforms and features
 //!
-//! Whiplash runs on Windows, on Linux with Wayland or X11, and in the browser
-//! with the `software` renderer. A [`Renderer`] draws the window, with OpenGL or
-//! without a GPU.
+//! Whiplash runs on Windows, on Linux with Wayland or X11, and in the browser. A
+//! [`Renderer`] draws the window, with OpenGL or without a GPU.
 //!
 //! | Feature | Adds |
 //! |---|---|
-//! | `opengl` | Drawing with OpenGL 2.1, OpenGL ES 2.0 or later |
+//! | `opengl` | Drawing with OpenGL 2.1, OpenGL ES 2.0 or later, or WebGL 2 |
 //! | `software` | Drawing without a GPU; off by default |
 //! | `wayland`, `x11` | The window systems to support on Linux |
 //! | `window-frame` | A title bar where a Wayland compositor draws none |

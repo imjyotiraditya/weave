@@ -1,4 +1,4 @@
-//! Drawing with OpenGL 2.1 or later, or OpenGL ES 2 or later.
+//! Drawing with OpenGL 2.1 or later, OpenGL ES 2 or later, or WebGL 2.
 //!
 //! Nothing else uses the context, so state that never changes is set once.
 
@@ -91,7 +91,8 @@ impl MaskFormat {
         let swizzles = version.is_embedded
             || (version.major, version.minor) >= (3, 3)
             || gl.supported_extensions().contains("GL_ARB_texture_swizzle");
-        if version.major >= 3 && swizzles {
+        // WebGL leaves them out of OpenGL ES 3.
+        if version.major >= 3 && swizzles && !cfg!(target_family = "wasm") {
             Self::Red
         } else {
             Self::LuminanceAlpha
@@ -156,6 +157,7 @@ impl Painter {
         }
     }
 
+    #[cfg(not(target_family = "wasm"))]
     pub fn gl(&self) -> &glow::Context {
         &self.gl
     }
