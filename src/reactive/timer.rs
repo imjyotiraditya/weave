@@ -92,8 +92,14 @@ pub(crate) fn run_due(now: Instant) {
                 .iter_mut()
                 .filter(|(_, slot)| due(slot).is_some())
                 .min_by_key(|(_, slot)| slot.due)?;
-            // Calls missed while the application was busy are left out.
-            slot.due = slot.repeat.and_then(|every| now.checked_add(every));
+            // Counted from when this call was due, so the rate stays exact. Calls
+            // missed while the application was busy are left out.
+            let after = |start: Instant| start.checked_add(slot.repeat?);
+            slot.due = slot
+                .due
+                .and_then(after)
+                .filter(|&due| due > now)
+                .or_else(|| after(now));
             Some((id, slot.action.take()?))
         })
     };
@@ -156,6 +162,20 @@ mod tests {
         assert_eq!(runs.get_untracked(), 3);
         timer.stop();
         assert_eq!(next_due(), None);
+    }
+
+    #[test]
+    fn a_late_call_does_not_delay_the_next_ones() {
+        let timer = timer(|| ());
+        let due = || next_due().expect("the timer repeats");
+        timer.repeat(SECOND);
+        let first = due();
+        run_due(first + SECOND / 4);
+        assert_eq!(due(), first + SECOND);
+        // Two calls are missed, so it starts to count again.
+        let late = first + 3 * SECOND + SECOND / 4;
+        run_due(late);
+        assert_eq!(due(), late + SECOND);
     }
 
     #[test]
