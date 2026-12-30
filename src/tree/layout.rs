@@ -356,12 +356,12 @@ fn place(tree: &mut Tree, id: NodeId, parent_origin: Point, parent_moved: bool) 
     let node = &mut tree.nodes[id];
     node.rect = rect;
     node.needs_place = false;
+    node.bounds_dirty = true;
     let children = std::mem::take(&mut node.children);
     for &child in &children {
         place(tree, child, rect.origin, moved);
     }
     tree.nodes[id].children = children;
-    tree.nodes[id].bounds = tree.covered_area(id);
 }
 
 #[cfg(test)]

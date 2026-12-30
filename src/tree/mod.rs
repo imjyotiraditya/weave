@@ -234,7 +234,7 @@ impl Tree {
         match kind {
             Invalidate::Placement => {
                 self.mark_placement(id);
-                self.update_bounds_above(id);
+                self.mark_bounds(self.nodes[id].parent);
             }
             Invalidate::Paint => self.mark_paint(id),
             Invalidate::Layout => {
@@ -260,7 +260,7 @@ impl Tree {
     }
 
     /// The area the node and its descendants cover, before its own translation.
-    pub fn covered_area(&self, id: NodeId) -> Rect {
+    fn covered_area(&self, id: NodeId) -> Rect {
         let node = &self.nodes[id];
         // What the node itself draws, its shadow included.
         let own = node.rect.outset(node.outset());
@@ -273,16 +273,36 @@ impl Tree {
         })
     }
 
-    fn update_bounds_above(&mut self, id: NodeId) {
-        let mut next = self.nodes.get(id).and_then(|n| n.parent);
-        while let Some(ancestor) = next {
-            let bounds = self.covered_area(ancestor);
-            let node = &mut self.nodes[ancestor];
-            if !assign(&mut node.bounds, bounds) {
+    /// Marks the bounds of `from` and of its ancestors as out of date.
+    fn mark_bounds(&mut self, from: Option<NodeId>) {
+        let mut next = from;
+        while let Some(node) = next.and_then(|id| self.nodes.get_mut(id)) {
+            // The ancestors of a marked node are marked already.
+            if !assign(&mut node.bounds_dirty, true) {
                 break;
             }
             next = node.parent;
         }
+    }
+
+    /// Brings the bounds of every node up to date.
+    pub fn update_bounds(&mut self) {
+        if let Some(root) = self.root {
+            self.update_bounds_in(root);
+        }
+    }
+
+    fn update_bounds_in(&mut self, id: NodeId) {
+        let node = &mut self.nodes[id];
+        if !assign(&mut node.bounds_dirty, false) {
+            return;
+        }
+        let children = std::mem::take(&mut node.children);
+        for &child in &children {
+            self.update_bounds_in(child);
+        }
+        self.nodes[id].children = children;
+        self.nodes[id].bounds = self.covered_area(id);
     }
 
     /// Scrolls `id` so that its content starts at `along`; returns whether that

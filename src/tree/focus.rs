@@ -177,9 +177,8 @@ impl Tree {
             return;
         };
         if assign(&mut node.focus_ring, on) {
-            self.nodes[id].bounds = self.covered_area(id);
             self.mark_paint(id);
-            self.update_bounds_above(id);
+            self.mark_bounds(Some(id));
         }
     }
 }

@@ -46,6 +46,8 @@ pub(crate) struct Node {
     pub rect: Rect,
     /// The area it and every descendant cover, for finding what was touched.
     pub bounds: Rect,
+    /// `bounds` is out of date, here or further down.
+    pub bounds_dirty: bool,
     /// Size of the children along a scrolling axis.
     pub content_size: Size,
     pub cache: Option<(Constraints, Size)>,
@@ -90,6 +92,7 @@ impl Node {
             size: Size::ZERO,
             rect: Rect::ZERO,
             bounds: Rect::ZERO,
+            bounds_dirty: true,
             content_size: Size::ZERO,
             cache: None,
             layout_dirty: true,

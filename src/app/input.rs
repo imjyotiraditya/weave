@@ -53,8 +53,13 @@ pub(crate) struct Input {
     flings: Vec<(NodeId, Point)>,
 }
 
-/// The topmost interactive or scrolling node under `pos`, given how far the
-/// parent has moved its content.
+/// The topmost interactive or scrolling node under `pos`.
+fn target(tree: &mut Tree, pos: Point) -> Option<NodeId> {
+    tree.update_bounds();
+    hit(tree, tree.root?, pos, Point::ZERO)
+}
+
+/// The same within `id`, whose parent has moved its content by `offset`.
 fn hit(tree: &Tree, id: NodeId, pos: Point, offset: Point) -> Option<NodeId> {
     let node = tree.nodes.get(id)?;
     let offset = offset + node.style.translate;
@@ -130,7 +135,7 @@ impl Input {
     pub fn hover(&mut self, pos: Option<Point>) {
         let target = pos.and_then(|pos| {
             with_tree(|t| {
-                let id = t.root.and_then(|r| hit(t, r, pos, Point::ZERO))?;
+                let id = target(t, pos)?;
                 t.nodes[id].is_interactive().then_some(id)
             })
         });
@@ -149,7 +154,7 @@ impl Input {
 
     pub fn pointer_down(&mut self, pos: Point) {
         let (target, scroller, typed) = with_tree(|t| {
-            let target = t.root.and_then(|r| hit(t, r, pos, Point::ZERO));
+            let target = target(t, pos);
             let scroller = target.and_then(|id| nearest_scroller(t, id));
             let interactive = target.filter(|&id| t.nodes[id].is_interactive());
             let typed = interactive.filter(|&id| t.nodes[id].typing.is_some());
@@ -262,7 +267,7 @@ impl Input {
     /// Scrolls whatever is under `pos`; `by` is how far its content moves.
     pub fn wheel(&mut self, pos: Point, by: Point) {
         with_tree(|t| {
-            let Some(target) = t.root.and_then(|r| hit(t, r, pos, Point::ZERO)) else {
+            let Some(target) = target(t, pos) else {
                 return;
             };
             if let Some(s) = nearest_scroller(t, target) {
@@ -400,6 +405,31 @@ mod tests {
         input.pointer_cancel(Point::new(5.0, 5.0));
         input.pointer_up(Point::new(5.0, 5.0));
         assert_eq!(clicks.get(), 0);
+    }
+
+    #[test]
+    fn a_view_is_touched_outside_of_its_parents() {
+        let clicks = signal(0);
+        let at = signal(Point::ZERO);
+        let root = view! {
+            Stack(size: 200) {
+                Stack(size: 40) {
+                    Stack(size: 30) {
+                        Stack(size: 20, translate: at, on_click: move || clicks.update(|n| *n += 1))
+                    }
+                }
+            }
+        }
+        .node();
+        with_tree(|t| t.root = Some(root));
+        scene();
+        let mut input = Input::default();
+        for (i, x) in [100.0, 60.0, 0.0, 150.0].into_iter().enumerate() {
+            at.set(Point::new(x, 0.0));
+            input.pointer_down(Point::new(x + 5.0, 5.0));
+            input.pointer_up(Point::new(x + 5.0, 5.0));
+            assert_eq!(clicks.get_untracked(), i + 1);
+        }
     }
 
     #[test]

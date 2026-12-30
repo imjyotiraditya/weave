@@ -68,6 +68,7 @@ impl Scene {
             self.background = background;
             tree.damage.add(self.viewport);
         }
+        tree.update_bounds();
         if let Some(root) = tree.root {
             let top = Placement {
                 offset: Point::ZERO,
