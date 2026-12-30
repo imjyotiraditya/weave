@@ -87,7 +87,7 @@ pub trait Styled: Sized {
         /// Places the view at this offset from the start of the parent's content
         /// box, outside the parent's flow.
         offset: Point => Layout, |s, v| assign(&mut s.offset, Some(v));
-        clip: bool => Paint, |s, v| assign(&mut s.clip, v);
+        clip: bool => Placement, |s, v| assign(&mut s.clip, v);
         background: Color => Paint, |s, v| assign(&mut s.background, v);
         /// A border inside the bounds.
         border: Border => Paint, |s, v| assign(&mut s.border, Some(v));

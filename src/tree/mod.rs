@@ -270,7 +270,7 @@ impl Tree {
         match kind {
             Invalidate::Placement => {
                 self.mark_placement(id);
-                self.mark_bounds(self.nodes[id].parent);
+                self.mark_bounds(Some(id));
             }
             Invalidate::Paint => self.mark_paint(id),
             Invalidate::Layout => {
