@@ -69,9 +69,10 @@ fn place_popup(tree: &mut Tree, index: usize, viewport: Size, theme: &Theme) {
     let node = &mut tree.nodes[content];
     node.scroll = node.limit_scroll(scrolled);
     let down = height <= below || below >= above;
-    let y = match down {
-        true => anchor.bottom() + POPUP_GAP,
-        false => anchor.y() - POPUP_GAP - height,
+    let y = if down {
+        anchor.bottom() + POPUP_GAP
+    } else {
+        anchor.y() - POPUP_GAP - height
     };
     // Lined up with the start of the view, or with its end if only that fits.
     let (left, right) = (anchor.x(), anchor.right() - width);

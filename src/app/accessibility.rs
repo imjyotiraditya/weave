@@ -185,16 +185,21 @@ impl Teller<'_> {
             line.set_character_lengths(&*run.lengths);
             line.set_word_starts(&*run.words);
             let (area, scale) = (run.area, self.scale);
-            let place = |&[left, right]: &[f32; 2]| match run.right_to_left {
-                true => (area.right() - right) * scale,
-                false => (left - area.x()) * scale,
+            let place = |&[left, right]: &[f32; 2]| {
+                let before = if run.right_to_left {
+                    area.right() - right
+                } else {
+                    left - area.x()
+                };
+                before * scale
             };
             let width = |[left, right]: &[f32; 2]| (right - left) * scale;
             line.set_character_positions(Vec::from_iter(run.sides.iter().map(place)));
             line.set_character_widths(Vec::from_iter(run.sides.iter().map(width)));
-            line.set_text_direction(match run.right_to_left {
-                true => TextDirection::RightToLeft,
-                false => TextDirection::LeftToRight,
+            line.set_text_direction(if run.right_to_left {
+                TextDirection::RightToLeft
+            } else {
+                TextDirection::LeftToRight
             });
             if run.continues {
                 line.set_next_on_line(id(i + 1));

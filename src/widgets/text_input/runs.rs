@@ -61,9 +61,10 @@ impl Field {
                         run.continues = true;
                         runs.push(mem::replace(&mut run, new_run(at)));
                     }
-                    let next = match self.secret {
-                        true => end,
-                        false => shown.floor_char_boundary(end.min(at + MOST)),
+                    let next = if self.secret {
+                        end
+                    } else {
+                        shown.floor_char_boundary(end.min(at + MOST))
                     };
                     if words.binary_search(&at).is_ok() {
                         run.words.push(run.lengths.len() as u8);
