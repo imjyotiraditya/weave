@@ -25,11 +25,9 @@ the [known limits](#known-limits) say what is missing.
 
 ## Getting started
 
-Whiplash is not on crates.io yet:
-
 ```toml
 [dependencies]
-whiplash = { git = "https://github.com/imjyotiraditya/whiplash" }
+whiplash = "0.1"
 ```
 
 It needs Rust 1.95 or later. A window with a counter:
@@ -70,8 +68,8 @@ They load Noto Sans from `/usr/share/fonts/truetype/noto`. Elsewhere, set
 `WHIPLASH_FONT_DIR` to a directory with `NotoSans-Regular.ttf` and
 `NotoSans-Bold.ttf`.
 
-`cargo doc --open --all-features` builds the documentation, which describes every
-public item and the whole syntax of `view!`.
+The [documentation](https://docs.rs/whiplash) describes every public item and the
+whole syntax of `view!`.
 
 ## Writing views
 
@@ -144,7 +142,7 @@ fn a_press_counts() {
 A device usually needs one renderer and one window system:
 
 ```toml
-whiplash = { git = "https://github.com/imjyotiraditya/whiplash", default-features = false, features = ["software", "wayland"] }
+whiplash = { version = "0.1", default-features = false, features = ["software", "wayland"] }
 ```
 
 - **OpenGL** needs version 2.1, or OpenGL ES 2.0, or later. It suits screens

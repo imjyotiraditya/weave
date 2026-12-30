@@ -5,6 +5,7 @@ edition = "2024"
 rust-version = "1.95"
 description = "The view! and #[component] macros of whiplash"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/imjyotiraditya/whiplash"
 
 [lib]
 proc-macro = true
