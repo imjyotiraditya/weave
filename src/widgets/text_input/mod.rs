@@ -81,6 +81,7 @@ struct Typist {
 }
 
 impl TextInput {
+    /// A field that shows and changes `value`.
     pub fn new(value: Signal<String>) -> Self {
         let field = Tree::create(Box::new(Field::default()), Style::default());
         let typist = Typist::new(value, field);

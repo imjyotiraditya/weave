@@ -12,6 +12,7 @@ use crate::tree::{focus, with_tree};
 /// A key that went down or up.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyEvent {
+    /// The key, as the keyboard layout names it.
     pub key: Key,
     /// What pressing it writes; empty for keys that write nothing.
     pub text: String,
@@ -19,6 +20,7 @@ pub struct KeyEvent {
     pub pressed: bool,
     /// Sent again because the key is held down.
     pub repeat: bool,
+    /// The modifier keys held down with it.
     pub modifiers: ModifiersState,
 }
 

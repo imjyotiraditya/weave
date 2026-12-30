@@ -20,6 +20,7 @@ pub fn damp(value: f32, target: f32, rate: f32, dt: f32) -> f32 {
 /// How a movement speeds up and slows down between its start and end.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Easing {
+    /// The same speed from start to end.
     Linear,
     /// Starts and ends gently.
     #[default]

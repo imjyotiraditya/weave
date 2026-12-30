@@ -29,6 +29,7 @@ macro_rules! layout_container {
         node_container!($name);
 
         impl $name {
+            /// An empty container.
             pub fn new() -> Self {
                 Self::default()
             }

@@ -23,8 +23,11 @@ pub(crate) const WHEEL_LINE: f32 = 48.0;
 /// The stage of a pointer interaction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PointerPhase {
+    /// A button or a finger went down.
     Down,
+    /// It moved while down.
     Move,
+    /// It was released.
     Up,
     /// The interaction was taken over, e.g. by scrolling.
     Cancel,
@@ -33,6 +36,7 @@ pub enum PointerPhase {
 /// A pointer event delivered to a node.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointerEvent {
+    /// What happened.
     pub phase: PointerPhase,
     /// Position relative to the node's top-left corner.
     pub position: Point,

@@ -44,9 +44,12 @@ impl From<i32> for Length {
 /// Placement of children across the layout axis (or both axes in a stack).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Align {
+    /// At the left or the top; for a row in a right-to-left interface, on the right.
     #[default]
     Start,
+    /// In the middle.
     Center,
+    /// At the side opposite to the start.
     End,
     /// Fill the cross axis.
     Stretch,
@@ -55,23 +58,32 @@ pub enum Align {
 /// Distribution of free space along the layout axis.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Justify {
+    /// At the start.
     #[default]
     Start,
+    /// In the middle.
     Center,
+    /// At the end.
     End,
+    /// Between the children, none at the ends.
     SpaceBetween,
+    /// Around the children, half as much at the ends.
     SpaceAround,
+    /// Between the children and as much at the ends.
     SpaceEvenly,
 }
 
 /// A border drawn inside the node's bounds.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Border {
+    /// Thickness in logical pixels.
     pub width: f32,
+    /// Colour of the line.
     pub color: Color,
 }
 
 impl Border {
+    /// A border of this thickness and colour.
     pub const fn new(width: f32, color: Color) -> Self {
         Self { width, color }
     }
@@ -80,19 +92,29 @@ impl Border {
 /// Every layout and decoration property a node has.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Style {
+    /// How the children are arranged.
     pub layout: Layout,
+    /// Width, within the limits below.
     pub width: Length,
+    /// Height, within the limits below.
     pub height: Length,
+    /// The least width.
     pub min_width: f32,
+    /// The least height.
     pub min_height: f32,
+    /// The most width.
     pub max_width: f32,
+    /// The most height.
     pub max_height: f32,
+    /// Space inside the edges.
     pub padding: Insets,
     /// Space between adjacent children.
     pub gap: f32,
     /// Share of the parent's free space along its axis; 0 means none.
     pub weight: f32,
+    /// What happens to free space along the layout axis.
     pub justify: Justify,
+    /// Where children are across the layout axis.
     pub align: Align,
     /// Overrides the parent's `align` for this node.
     pub align_self: Option<Align>,
@@ -103,8 +125,11 @@ pub struct Style {
     pub scroll: bool,
     /// Clips the children to the node's rectangle, not to its rounded corners.
     pub clip: bool,
+    /// Colour behind the content.
     pub background: Color,
+    /// Corner radii of the background and the border.
     pub corners: Corners,
+    /// A line inside the edges.
     pub border: Option<Border>,
     /// Moves the node and its children on screen without a new layout. Neither
     /// this nor `opacity` draws anything again, so both suit animation.

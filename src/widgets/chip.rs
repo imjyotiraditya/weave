@@ -29,6 +29,7 @@ pub struct Chip {
 node_view!(Chip);
 
 impl Chip {
+    /// A chip with this label.
     pub fn new(label: impl IntoProp<String>) -> Self {
         let selected = signal(false);
         // Container, content and outline colours.
@@ -69,6 +70,7 @@ impl Chip {
         }
     }
 
+    /// Whether it is shown as chosen.
     pub fn selected(self, selected: impl IntoProp<bool>) -> Self {
         selected.into_prop().forward(self.selected);
         self

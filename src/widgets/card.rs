@@ -43,6 +43,7 @@ impl Default for Card {
 node_container!(Card);
 
 impl Card {
+    /// An empty card.
     pub fn new() -> Self {
         Self::default()
     }

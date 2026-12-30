@@ -18,6 +18,7 @@ node_widget!(
 );
 
 impl Icon {
+    /// An icon from a picture, of which only the opacity counts.
     pub fn new(source: impl Into<ImageSource>) -> Self {
         let element = ImageElement::glyph(source.into(), DEFAULT_SIZE);
         Self {

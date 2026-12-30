@@ -47,6 +47,7 @@ node_widget!(
 );
 
 impl Progress {
+    /// A bar filled up to `value`, from 0 to 1.
     pub fn new(value: impl IntoProp<f32>) -> Self {
         let element = ProgressElement {
             value: 0.0,

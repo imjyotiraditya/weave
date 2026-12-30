@@ -12,7 +12,9 @@ use crate::tree::style::{Align, Border, Justify, Layout, Length};
 /// A property value: fixed, or computed from signals and kept up to date.
 #[derive(Clone)]
 pub enum Prop<T> {
+    /// Never changes.
     Static(T),
+    /// Follows the signals that the closure reads.
     Dynamic(Rc<dyn Fn() -> T>),
 }
 
@@ -41,6 +43,7 @@ impl<T: fmt::Display> fmt::Display for Prop<T> {
 /// Passing a closure makes the property reactive: it is re-evaluated, and
 /// the node updated, whenever a signal it reads changes.
 pub trait IntoProp<T> {
+    /// Makes it the value of a property.
     fn into_prop(self) -> Prop<T>;
 }
 

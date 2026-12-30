@@ -32,6 +32,7 @@ pub struct IconButton {
 node_view!(IconButton);
 
 impl IconButton {
+    /// A button that shows this icon. Give it a `description` too.
     pub fn new(icon: impl Into<ImageSource>) -> Self {
         let kind = signal(ButtonKind::Secondary);
         let selected = signal(None::<bool>);

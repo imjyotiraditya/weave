@@ -43,6 +43,7 @@ use crate::{Key, Modifiers};
 pub struct FrameCost {
     /// Pixels drawn again.
     pub repainted_pixels: u64,
+    /// Calls to the GPU.
     pub draw_calls: usize,
     /// Triangles sent to the GPU, in bytes.
     pub geometry_bytes: usize,

@@ -7,13 +7,17 @@ use std::ops::{Add, Mul, Sub};
 #[cfg_attr(feature = "opengl", derive(bytemuck::Pod, bytemuck::Zeroable))]
 #[repr(C)]
 pub struct Point {
+    /// Distance to the right.
     pub x: f32,
+    /// Distance down.
     pub y: f32,
 }
 
 impl Point {
+    /// The top left corner of the window, or no offset.
     pub const ZERO: Self = Self::new(0.0, 0.0);
 
+    /// A point at this distance to the right and down.
     pub const fn new(x: f32, y: f32) -> Self {
         Self { x, y }
     }
@@ -23,6 +27,7 @@ impl Point {
         self.x.hypot(self.y)
     }
 
+    /// The dot product.
     pub fn dot(self, other: Self) -> f32 {
         self.x * other.x + self.y * other.y
     }
@@ -76,14 +81,19 @@ impl Sub for Point {
 /// A width and height in logical pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Size {
+    /// Extent from left to right.
     pub width: f32,
+    /// Extent from top to bottom.
     pub height: f32,
 }
 
 impl Size {
+    /// No extent.
     pub const ZERO: Self = Self::new(0.0, 0.0);
+    /// No limit on either axis.
     pub const INFINITY: Self = Self::new(f32::INFINITY, f32::INFINITY);
 
+    /// A size of this width and height.
     pub const fn new(width: f32, height: f32) -> Self {
         Self { width, height }
     }
@@ -92,13 +102,17 @@ impl Size {
 /// An axis-aligned rectangle.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
+    /// The top left corner.
     pub origin: Point,
+    /// The extent from there.
     pub size: Size,
 }
 
 impl Rect {
+    /// An empty rectangle at the origin.
     pub const ZERO: Self = Self::new(0.0, 0.0, 0.0, 0.0);
 
+    /// A rectangle with its top left corner at `x` and `y`.
     pub const fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
         Self {
             origin: Point::new(x, y),
@@ -106,10 +120,12 @@ impl Rect {
         }
     }
 
+    /// A rectangle with its top left corner at `origin`.
     pub const fn from_origin_size(origin: Point, size: Size) -> Self {
         Self { origin, size }
     }
 
+    /// A rectangle around `center`.
     pub const fn from_center(center: Point, size: Size) -> Self {
         Self::new(
             center.x - size.width / 2.0,
@@ -132,30 +148,37 @@ impl Rect {
         Self::new(low[0], low[1], high[0] - low[0], high[1] - low[1])
     }
 
+    /// The left side.
     pub fn x(&self) -> f32 {
         self.origin.x
     }
 
+    /// The top side.
     pub fn y(&self) -> f32 {
         self.origin.y
     }
 
+    /// Extent from left to right.
     pub fn width(&self) -> f32 {
         self.size.width
     }
 
+    /// Extent from top to bottom.
     pub fn height(&self) -> f32 {
         self.size.height
     }
 
+    /// The right side.
     pub fn right(&self) -> f32 {
         self.origin.x + self.size.width
     }
 
+    /// The bottom side.
     pub fn bottom(&self) -> f32 {
         self.origin.y + self.size.height
     }
 
+    /// The point in the middle.
     pub fn center(&self) -> Point {
         Point::new(
             self.origin.x + self.size.width / 2.0,
@@ -163,14 +186,17 @@ impl Rect {
         )
     }
 
+    /// Whether it has no area.
     pub fn is_empty(&self) -> bool {
         self.size.width <= 0.0 || self.size.height <= 0.0
     }
 
+    /// Whether `p` is inside. The right and bottom sides are not.
     pub fn contains(&self, p: Point) -> bool {
         p.x >= self.x() && p.x < self.right() && p.y >= self.y() && p.y < self.bottom()
     }
 
+    /// The same rectangle, moved.
     pub fn translate(&self, by: Point) -> Self {
         Self::from_origin_size(self.origin + by, self.size)
     }
@@ -225,6 +251,7 @@ impl Rect {
         (x1 > x0 && y1 > y0).then(|| Rect::new(x0, y0, x1 - x0, y1 - y0))
     }
 
+    /// Whether the two have an area in common.
     pub fn intersects(&self, other: &Rect) -> bool {
         self.intersection(other).is_some()
     }
@@ -255,15 +282,21 @@ impl Rect {
 /// Space on each side of a box.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Insets {
+    /// Space at the top.
     pub top: f32,
+    /// Space on the right.
     pub right: f32,
+    /// Space at the bottom.
     pub bottom: f32,
+    /// Space on the left.
     pub left: f32,
 }
 
 impl Insets {
+    /// No space.
     pub const ZERO: Self = Self::all(0.0);
 
+    /// The same space on every side.
     pub const fn all(v: f32) -> Self {
         Self {
             top: v,
@@ -273,6 +306,7 @@ impl Insets {
         }
     }
 
+    /// The same space left and right, and above and below.
     pub const fn symmetric(horizontal: f32, vertical: f32) -> Self {
         Self {
             top: vertical,
@@ -290,10 +324,12 @@ impl Insets {
         }
     }
 
+    /// Left and right together.
     pub fn horizontal(&self) -> f32 {
         self.left + self.right
     }
 
+    /// Top and bottom together.
     pub fn vertical(&self) -> f32 {
         self.top + self.bottom
     }
@@ -302,15 +338,21 @@ impl Insets {
 /// Per-corner radii, named after the reading direction.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Corners {
+    /// The radius at the top, on the side where text starts.
     pub top_start: f32,
+    /// The radius at the top, on the side where text ends.
     pub top_end: f32,
+    /// The radius at the bottom, on the side where text ends.
     pub bottom_end: f32,
+    /// The radius at the bottom, on the side where text starts.
     pub bottom_start: f32,
 }
 
 impl Corners {
+    /// Square corners.
     pub const ZERO: Self = Self::all(0.0);
 
+    /// The same radius at every corner.
     pub const fn all(r: f32) -> Self {
         Self {
             top_start: r,
@@ -320,6 +362,7 @@ impl Corners {
         }
     }
 
+    /// Whether every corner is square.
     pub fn is_zero(&self) -> bool {
         *self == Self::ZERO
     }
@@ -358,7 +401,9 @@ impl From<f32> for Corners {
 /// Size limits a parent places on a child, as in Compose and Flutter.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Constraints {
+    /// The smallest size allowed.
     pub min: Size,
+    /// The largest size allowed.
     pub max: Size,
 }
 

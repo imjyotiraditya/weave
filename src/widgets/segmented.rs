@@ -25,6 +25,7 @@ pub struct Segmented<T: 'static> {
 node_view!(Segmented<T: 'static>);
 
 impl<T: Copy + PartialEq + 'static> Segmented<T> {
+    /// A control that shows and changes `selected`.
     pub fn new(selected: Signal<T>) -> Self {
         let row = view! { Row(width: Length::Fill, gap: 8) };
         Self {

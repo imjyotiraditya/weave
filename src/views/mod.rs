@@ -40,6 +40,7 @@ use crate::tree::{NodeId, with_tree};
     note = "a component is a view once all its properties without a default are given"
 )]
 pub trait View: Sized {
+    /// The node at the root of the view.
     fn node(self) -> NodeId;
 }
 

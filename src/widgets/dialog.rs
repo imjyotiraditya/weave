@@ -74,6 +74,7 @@ impl Default for Dialog {
 }
 
 impl Dialog {
+    /// An empty dialog.
     pub fn new() -> Self {
         Self::default()
     }

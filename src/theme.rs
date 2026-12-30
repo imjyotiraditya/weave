@@ -45,6 +45,7 @@ pub struct Palette {
     pub border_strong: Color,
     /// Errors and destructive actions.
     pub danger: Color,
+    /// Text and icons on `danger`.
     pub on_danger: Color,
     /// Colour of shadows, for elements that opt into elevation.
     pub shadow: Color,
@@ -117,8 +118,11 @@ pub enum TextRole {
 /// Size, line height, weight and letter spacing of one type role.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TypeToken {
+    /// Height of the letters, in logical pixels.
     pub size: f32,
+    /// Distance between lines, in logical pixels.
     pub line_height: f32,
+    /// Strength of the strokes.
     pub weight: FontWeight,
     /// Extra space between letters, in logical pixels; negative tightens.
     pub tracking: f32,
@@ -138,11 +142,17 @@ const fn token(size: f32, line_height: f32, weight: u16, tracking: f32) -> TypeT
 pub struct Typography {
     /// A family registered with [`register_font`](crate::register_font).
     pub family: String,
+    /// For [`TextRole::Display`].
     pub display: TypeToken,
+    /// For [`TextRole::Headline`].
     pub headline: TypeToken,
+    /// For [`TextRole::Title`].
     pub title: TypeToken,
+    /// For [`TextRole::Body`].
     pub body: TypeToken,
+    /// For [`TextRole::Small`].
     pub small: TypeToken,
+    /// For [`TextRole::Label`].
     pub label: TypeToken,
 }
 
@@ -161,6 +171,7 @@ impl Default for Typography {
 }
 
 impl Typography {
+    /// The size, line height and weight of a role.
     pub fn get(&self, role: TextRole) -> TypeToken {
         match role {
             TextRole::Display => self.display,
@@ -176,13 +187,18 @@ impl Typography {
 /// A type role with optional overrides.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TextStyle {
+    /// The role it starts from.
     pub role: TextRole,
+    /// Replaces the size of the role.
     pub size: Option<f32>,
+    /// Replaces the line height of the role.
     pub line_height: Option<f32>,
+    /// Replaces the weight of the role.
     pub weight: Option<FontWeight>,
 }
 
 impl TextStyle {
+    /// With letters of this size.
     pub fn size(self, size: f32) -> Self {
         Self {
             size: Some(size),
@@ -190,6 +206,7 @@ impl TextStyle {
         }
     }
 
+    /// With this distance between lines.
     pub fn line_height(self, line_height: f32) -> Self {
         Self {
             line_height: Some(line_height),
@@ -197,6 +214,7 @@ impl TextStyle {
         }
     }
 
+    /// With strokes of this strength.
     pub fn weight(self, weight: FontWeight) -> Self {
         Self {
             weight: Some(weight),
@@ -215,14 +233,17 @@ impl From<TextRole> for TextStyle {
 }
 
 impl TextRole {
+    /// The role with letters of this size.
     pub fn size(self, size: f32) -> TextStyle {
         TextStyle::from(self).size(size)
     }
 
+    /// The role with this distance between lines.
     pub fn line_height(self, line_height: f32) -> TextStyle {
         TextStyle::from(self).line_height(line_height)
     }
 
+    /// The role with strokes of this strength.
     pub fn weight(self, weight: FontWeight) -> TextStyle {
         TextStyle::from(self).weight(weight)
     }
@@ -232,41 +253,61 @@ impl TextRole {
 /// fades. Tints step the element's fill toward the ink.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InteractionTokens {
+    /// Opacity of the tint while the mouse is over it.
     pub hover_opacity: f32,
+    /// Opacity of the tint while it is pressed.
     pub press_opacity: f32,
     /// Opacity of a whole disabled control.
     pub disabled_opacity: f32,
 }
 
+/// Metrics of [`Button`](crate::Button).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ButtonTokens {
+    /// Height of the button.
     pub height: f32,
+    /// Space left and right of the label.
     pub padding_x: f32,
+    /// Corner radius.
     pub radius: f32,
+    /// Text of the label.
     pub label: TextStyle,
 }
 
+/// Metrics of [`IconButton`](crate::IconButton).
 #[derive(Clone, Debug, PartialEq)]
 pub struct IconButtonTokens {
+    /// Width and height of the button.
     pub size: f32,
+    /// Width and height of the icon.
     pub icon_size: f32,
     /// `None` makes the button round.
     pub radius: Option<f32>,
 }
 
+/// Metrics of [`Chip`](crate::Chip).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChipTokens {
+    /// Height of the chip.
     pub height: f32,
+    /// Space at both ends.
     pub padding_x: f32,
+    /// Corner radius.
     pub radius: f32,
+    /// Width and height of the icon.
     pub icon_size: f32,
+    /// Space between the icon and the label.
     pub gap: f32,
+    /// Text of the label.
     pub label: TextStyle,
 }
 
+/// Metrics of [`Switch`](crate::Switch).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SwitchTokens {
+    /// Width of the track.
     pub width: f32,
+    /// Height of the track.
     pub height: f32,
     /// Diameter of the knob.
     pub knob: f32,
@@ -274,8 +315,10 @@ pub struct SwitchTokens {
     pub knob_stretch: f32,
 }
 
+/// Metrics of [`Slider`](crate::Slider).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SliderTokens {
+    /// Thickness of the track.
     pub track_height: f32,
     /// Diameter of the knob.
     pub knob: f32,
@@ -283,18 +326,25 @@ pub struct SliderTokens {
     pub knob_color: Option<Color>,
 }
 
+/// Metrics of [`TextInput`](crate::TextInput).
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextInputTokens {
     /// With one line.
     pub height: f32,
+    /// Space left and right of the text.
     pub padding_x: f32,
+    /// Corner radius.
     pub radius: f32,
+    /// The text typed into it.
     pub text: TextStyle,
 }
 
+/// Metrics of [`Card`](crate::Card).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CardTokens {
+    /// Corner radius.
     pub radius: f32,
+    /// Space around the content.
     pub padding: f32,
     /// Space between the card's children.
     pub gap: f32,
@@ -303,13 +353,21 @@ pub struct CardTokens {
 /// Metrics of each built-in widget.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComponentTokens {
+    /// Hover, press and disabled states.
     pub interaction: InteractionTokens,
+    /// [`Button`](crate::Button).
     pub button: ButtonTokens,
+    /// [`IconButton`](crate::IconButton).
     pub icon_button: IconButtonTokens,
+    /// [`Chip`](crate::Chip).
     pub chip: ChipTokens,
+    /// [`Switch`](crate::Switch).
     pub switch: SwitchTokens,
+    /// [`Slider`](crate::Slider).
     pub slider: SliderTokens,
+    /// [`TextInput`](crate::TextInput).
     pub text_input: TextInputTokens,
+    /// [`Card`](crate::Card).
     pub card: CardTokens,
 }
 
@@ -369,8 +427,11 @@ impl Default for ComponentTokens {
 /// The complete set of design tokens.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Theme {
+    /// The colours.
     pub colors: Palette,
+    /// The fonts and sizes of text.
     pub typography: Typography,
+    /// The metrics of the widgets.
     pub components: ComponentTokens,
     /// Whether the interface is read from right to left. Every start is then on
     /// the right: rows, alignment, padding, corners and offsets are mirrored,

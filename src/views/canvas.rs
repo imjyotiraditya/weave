@@ -31,6 +31,7 @@ node_widget!(
 );
 
 impl Canvas {
+    /// Runs `draw` with the value, and again whenever the value changes.
     pub fn new<T: PartialEq + 'static>(
         value: impl IntoProp<T>,
         draw: impl Fn(&mut PaintContext<'_>, &T) + 'static,

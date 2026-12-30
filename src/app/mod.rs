@@ -91,6 +91,7 @@ pub struct App {
 }
 
 impl App {
+    /// An application whose window has this title.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -147,6 +148,7 @@ impl App {
         }
     }
 
+    /// Whether the user can change the size of the window. They can by default.
     pub fn resizable(self, resizable: bool) -> Self {
         Self { resizable, ..self }
     }

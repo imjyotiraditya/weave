@@ -118,6 +118,7 @@ impl<T> Clone for SignalSender<T> {
 }
 
 impl<T: Send + 'static> SignalSender<T> {
+    /// Sets the signal before the next frame. Does nothing once the signal is gone.
     pub fn send(&self, value: T) {
         // A value that was there is in the queue already.
         if lock(&self.slot.value).replace(value).is_none() {

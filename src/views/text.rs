@@ -40,6 +40,7 @@ node_widget!(
 );
 
 impl Text {
+    /// Shows `text`.
     pub fn new(text: impl IntoProp<String>) -> Self {
         let node = Tree::create(Box::new(TextElement::default()), Style::default());
         bind_element(

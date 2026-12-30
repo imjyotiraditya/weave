@@ -17,6 +17,7 @@ node_widget!(
 );
 
 impl For {
+    /// Runs `view` for every item that `each` returns.
     pub fn new<I, T, V>(each: impl Fn() -> I + 'static, view: impl Fn(T) -> V + 'static) -> Self
     where
         I: IntoIterator<Item = T>,

@@ -73,6 +73,7 @@ impl Timer {
         self.set(Some(interval), Some(interval));
     }
 
+    /// Keeps the timer from running until it is started again.
     pub fn stop(&self) {
         self.set(None, None);
     }

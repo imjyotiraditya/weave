@@ -16,6 +16,7 @@ pub struct Custom<E> {
 node_view!(Custom<E>);
 
 impl<E: Element> Custom<E> {
+    /// A view that `element` measures and draws.
     pub fn new(element: E) -> Self {
         Self {
             node: Tree::create(Box::new(element), Style::default()),

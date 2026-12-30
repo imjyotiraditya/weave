@@ -34,6 +34,7 @@ impl Error {
         }
     }
 
+    /// What went wrong, to act on it.
     pub fn kind(&self) -> ErrorKind {
         self.kind
     }

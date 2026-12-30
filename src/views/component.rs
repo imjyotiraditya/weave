@@ -20,10 +20,12 @@ pub struct Given<T>(pub T);
 pub struct Changes(Vec<Box<dyn FnOnce(NodeId)>>);
 
 impl Changes {
+    /// Keeps a change until there is a node.
     pub fn push(&mut self, change: impl FnOnce(NodeId) + 'static) {
         self.0.push(Box::new(change));
     }
 
+    /// Makes the changes to `node` and returns it.
     pub fn apply(self, node: NodeId) -> NodeId {
         self.0.into_iter().for_each(|change| change(node));
         node
@@ -33,6 +35,7 @@ impl Changes {
 /// What a property that is not a [`Prop`](crate::Prop) can be given as: its
 /// own type, text for a `String` and a whole number for an `f32`.
 pub trait IntoValue<T> {
+    /// The value of the property.
     fn into_value(self) -> T;
 }
 

@@ -34,6 +34,7 @@ impl Default for Scroll {
 node_container!(Scroll);
 
 impl Scroll {
+    /// An empty container that scrolls.
     pub fn new() -> Self {
         Self::default()
     }
@@ -91,6 +92,7 @@ node_widget!(
 );
 
 impl List {
+    /// A list of `count` rows, each built by `row` when it comes into view.
     pub fn new<V: View>(
         count: impl IntoProp<usize>,
         row_height: f32,

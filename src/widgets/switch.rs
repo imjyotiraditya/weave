@@ -104,6 +104,7 @@ node_widget!(
 );
 
 impl Switch {
+    /// A switch that shows and changes `checked`.
     pub fn new(checked: Signal<bool>) -> Self {
         let element = SwitchElement {
             checked: false,

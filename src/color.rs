@@ -3,21 +3,30 @@
 /// An 8-bit sRGB colour with straight alpha.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Color {
+    /// Red.
     pub r: u8,
+    /// Green.
     pub g: u8,
+    /// Blue.
     pub b: u8,
+    /// Opacity, from 0 to 255.
     pub a: u8,
 }
 
 impl Color {
+    /// No colour at all.
     pub const TRANSPARENT: Self = Self::rgba(0, 0, 0, 0);
+    /// Opaque black.
     pub const BLACK: Self = Self::rgb(0, 0, 0);
+    /// Opaque white.
     pub const WHITE: Self = Self::rgb(255, 255, 255);
 
+    /// An opaque colour.
     pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
         Self { r, g, b, a: 255 }
     }
 
+    /// A colour with this opacity.
     pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Self {
         Self { r, g, b, a }
     }
@@ -57,6 +66,7 @@ impl Color {
         )
     }
 
+    /// Whether it draws nothing.
     pub fn is_transparent(self) -> bool {
         self.a == 0
     }

@@ -18,6 +18,7 @@ node_widget!(
 );
 
 impl Show {
+    /// Shows what `then` builds while `when` returns true, else what `otherwise` builds.
     pub fn new<A: View, B: View>(
         when: impl Fn() -> bool + 'static,
         then: impl Fn() -> A + 'static,

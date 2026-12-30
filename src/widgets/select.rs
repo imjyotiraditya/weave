@@ -32,6 +32,7 @@ pub struct Select<T: 'static> {
 node_view!(Select<T: 'static>);
 
 impl<T: Copy + PartialEq + 'static> Select<T> {
+    /// A field that shows and changes `selected`.
     pub fn new(selected: Signal<T>) -> Self {
         let options = signal(Vec::<(T, String)>::new());
         let open = signal(false);

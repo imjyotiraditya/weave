@@ -86,6 +86,7 @@ node_widget!(
 );
 
 impl Image {
+    /// A picture at its own size, unless it is given another.
     pub fn new(source: impl Into<ImageSource>) -> Self {
         let element = ImageElement::picture(source.into());
         Self {

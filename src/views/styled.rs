@@ -55,11 +55,17 @@ pub trait Styled: Sized {
     style_props! {
         /// How the children are arranged.
         layout: Layout => Layout, |s, v| assign(&mut s.layout, v);
+        /// Width; without it as wide as the content.
         width: Length => Layout, |s, v| assign(&mut s.width, v);
+        /// Height; without it as high as the content.
         height: Length => Layout, |s, v| assign(&mut s.height, v);
+        /// The least width, whatever `width` says.
         min_width: f32 => Layout, |s, v| assign(&mut s.min_width, v);
+        /// The least height, whatever `height` says.
         min_height: f32 => Layout, |s, v| assign(&mut s.min_height, v);
+        /// The most width, whatever `width` says.
         max_width: f32 => Layout, |s, v| assign(&mut s.max_width, v);
+        /// The most height, whatever `height` says.
         max_height: f32 => Layout, |s, v| assign(&mut s.max_height, v);
         /// Padding on all four sides.
         padding: Insets => Layout, |s, v| assign(&mut s.padding, v);
@@ -73,29 +79,42 @@ pub trait Styled: Sized {
             let padding = Insets { top: v, bottom: v, ..s.padding };
             assign(&mut s.padding, padding)
         };
+        /// Padding above the content.
         padding_top: f32 => Layout, |s, v| assign(&mut s.padding.top, v);
+        /// Padding below the content.
         padding_bottom: f32 => Layout, |s, v| assign(&mut s.padding.bottom, v);
+        /// Padding on the side where text starts.
         padding_start: f32 => Layout, |s, v| assign(&mut s.padding.left, v);
+        /// Padding on the side where text ends.
         padding_end: f32 => Layout, |s, v| assign(&mut s.padding.right, v);
         /// Space between children.
         gap: f32 => Layout, |s, v| assign(&mut s.gap, v);
         /// Share of the parent's free space; see [`Style::weight`](crate::Style::weight).
         weight: f32 => Layout, |s, v| assign(&mut s.weight, v);
+        /// What happens to free space along the layout axis.
         justify: Justify => Layout, |s, v| assign(&mut s.justify, v);
+        /// Where the children are across the layout axis.
         align: Align => Layout, |s, v| assign(&mut s.align, v);
+        /// Where this view is across the axis of its parent, in place of what the parent says.
         align_self: Align => Layout, |s, v| assign(&mut s.align_self, Some(v));
         /// Places the view at this offset from the start of the parent's content
         /// box, outside the parent's flow.
         offset: Point => Layout, |s, v| assign(&mut s.offset, Some(v));
+        /// Whether the children are cut off at the edges of the view.
         clip: bool => Clip, |s, v| assign(&mut s.clip, v);
+        /// Colour behind the content.
         background: Color => Paint, |s, v| assign(&mut s.background, v);
         /// A border inside the bounds.
         border: Border => Paint, |s, v| assign(&mut s.border, Some(v));
         /// Corner radius of the background, border and clip.
         corners: Corners => Paint, |s, v| assign(&mut s.corners, v);
+        /// Corner radius at the top, where text starts.
         top_start: f32 => Paint, |s, v| assign(&mut s.corners.top_start, v);
+        /// Corner radius at the top, where text ends.
         top_end: f32 => Paint, |s, v| assign(&mut s.corners.top_end, v);
+        /// Corner radius at the bottom, where text starts.
         bottom_start: f32 => Paint, |s, v| assign(&mut s.corners.bottom_start, v);
+        /// Corner radius at the bottom, where text ends.
         bottom_end: f32 => Paint, |s, v| assign(&mut s.corners.bottom_end, v);
         /// Moves the view and its children on screen, without a new layout.
         translate: Point => Placement, |s, v| assign(&mut s.translate, v);

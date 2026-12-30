@@ -109,6 +109,7 @@ node_widget!(
 );
 
 impl Slider {
+    /// A slider that shows and changes `value`, from 0 to 1.
     pub fn new(value: Signal<f32>) -> Self {
         let node = Tree::create(
             Box::new(SliderElement {

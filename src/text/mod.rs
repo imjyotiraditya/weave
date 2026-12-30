@@ -26,10 +26,15 @@ pub(crate) use self::layout::{Stop, TextLayout, layout_editable, layout_text};
 pub struct FontWeight(pub u16);
 
 impl FontWeight {
+    /// Thin strokes, 300.
     pub const LIGHT: Self = Self(300);
+    /// Text as usual, 400.
     pub const REGULAR: Self = Self(400);
+    /// Slightly stronger than usual, 500.
     pub const MEDIUM: Self = Self(500);
+    /// Between medium and bold, 600.
     pub const SEMI_BOLD: Self = Self(600);
+    /// Strong, 700.
     pub const BOLD: Self = Self(700);
 }
 

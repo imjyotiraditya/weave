@@ -64,6 +64,7 @@ impl Default for Menu {
 }
 
 impl Menu {
+    /// An empty menu.
     pub fn new() -> Self {
         Self::default()
     }
@@ -110,6 +111,7 @@ pub struct MenuItem {
 node_view!(MenuItem);
 
 impl MenuItem {
+    /// An item with this label.
     pub fn new(label: impl IntoProp<String>) -> Self {
         let node = row(label, false).node();
         describe_kind(node, Kind::MenuItem);

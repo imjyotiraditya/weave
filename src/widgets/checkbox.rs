@@ -27,6 +27,7 @@ node_widget!(
 );
 
 impl Checkbox {
+    /// A checkbox that shows and changes `checked`.
     pub fn new(checked: Signal<bool>, label: impl IntoProp<String>) -> Self {
         let node = view! {
             Row(

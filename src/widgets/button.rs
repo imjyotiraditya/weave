@@ -61,6 +61,7 @@ pub struct Button {
 node_view!(Button);
 
 impl Button {
+    /// A button with this label.
     pub fn new(label: impl IntoProp<String>) -> Self {
         let kind = signal(ButtonKind::Primary);
         let colors = move || kind.get().colors(&theme().colors);

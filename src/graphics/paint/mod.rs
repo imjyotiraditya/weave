@@ -16,17 +16,21 @@ use crate::tree::style::Align;
 /// end on each axis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Anchor {
+    /// Which part of the text the point is at, from left to right.
     pub x: Align,
+    /// Which part of the text the point is at, from top to bottom.
     pub y: Align,
 }
 
 impl Anchor {
+    /// The point is in the middle of the text.
     pub const CENTER: Self = Self::new(Align::Center, Align::Center);
     /// The point is left of the text, half way up.
     pub const START: Self = Self::new(Align::Start, Align::Center);
     /// The point is right of the text, half way up.
     pub const END: Self = Self::new(Align::End, Align::Center);
 
+    /// An anchor for these parts of the text.
     pub const fn new(x: Align, y: Align) -> Self {
         Self { x, y }
     }
@@ -83,6 +87,7 @@ impl PaintContext<'_> {
         }
     }
 
+    /// The theme in use.
     pub fn theme(&self) -> &Theme {
         self.theme
     }
@@ -119,6 +124,7 @@ impl PaintContext<'_> {
         }
     }
 
+    /// Fills a circle.
     pub fn fill_circle(&mut self, center: Point, radius: f32, color: Color) {
         let side = 2.0 * radius;
         let around = Rect::from_center(center, Size::new(side, side));
