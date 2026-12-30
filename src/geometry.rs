@@ -27,6 +27,13 @@ impl Point {
         self.x * other.x + self.y * other.y
     }
 
+    /// The nearest whole physical pixel. Numbers too large to add up end far
+    /// outside of any window.
+    pub(crate) fn to_pixel(self, scale: f32) -> [i32; 2] {
+        const FAR: f32 = 1e8;
+        [self.x, self.y].map(|v| (v * scale).round().clamp(-FAR, FAR) as i32)
+    }
+
     pub(crate) fn cross(self, other: Self) -> f32 {
         self.x * other.y - other.x * self.y
     }

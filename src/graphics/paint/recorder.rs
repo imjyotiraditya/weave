@@ -121,7 +121,7 @@ impl Recorder {
     pub fn text(&mut self, layout: &TextLayout, origin: Point, color: Color) {
         let mut glyphs = self.glyphs.pop().unwrap_or_default();
         glyphs.clear();
-        let [left, top] = [origin.x, origin.y].map(|v| (v * self.scale).round() as i32);
+        let [left, top] = origin.to_pixel(self.scale);
         text::place_glyphs(layout, |glyph| {
             let [x, y] = glyph.at;
             let at = [left + x, top + y];

@@ -181,7 +181,8 @@ pub(crate) fn place_glyphs(layout: &TextLayout, mut add: impl FnMut(GlyphBox)) {
             };
             if let Some(found) = fonts.glyph(key) {
                 let [dx, dy] = found.at;
-                let at = [left as i32 + dx, y.round() as i32 + dy];
+                let [x, y] = Point::new(left, y).to_pixel(1.0);
+                let at = [x + dx, y + dy];
                 add(GlyphBox { at, ..found });
             }
         }

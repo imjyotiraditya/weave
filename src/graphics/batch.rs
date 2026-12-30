@@ -151,7 +151,7 @@ impl Batches {
         offset: Point,
         scale: f32,
     ) {
-        let [left, top] = [offset.x, offset.y].map(|v| (v * scale).round() as i32);
+        let [left, top] = offset.to_pixel(scale);
         let glyphs = glyphs.map(|glyph| GlyphBox {
             at: [left + glyph.at[0], top + glyph.at[1]],
             ..*glyph

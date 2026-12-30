@@ -170,10 +170,12 @@ pub fn add_masked_box(
 
 /// Straight parts that a quarter of a circle is made of.
 fn steps(radius: f32) -> u32 {
+    /// Of a larger circle no window shows more than a nearly straight part.
+    const LARGEST: f32 = 1e5;
     if radius <= 0.0 {
         return 0;
     }
-    let angle = 2.0 * (1.0 - TOLERANCE / radius).max(0.0).acos();
+    let angle = 2.0 * (1.0 - TOLERANCE / radius.min(LARGEST)).max(0.0).acos();
     (FRAC_PI_2 / angle).ceil() as u32
 }
 
