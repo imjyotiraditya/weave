@@ -67,11 +67,14 @@ fn open(dismiss: Rc<dyn Fn()>, content: Option<NodeId>) -> Layer {
     let before = with_tree(|t| {
         if let Some(content) = content {
             t.append(node, content);
+            let beside = place;
+            t.popups.push(Popup { content, beside });
         }
+        let keys = content.unwrap_or(node);
         t.open_layer(OpenLayer {
             node,
             dismiss,
-            popup: content.map(|content| Popup { content, place }),
+            keys,
         })
     });
     if let Some((focused, ring)) = before {

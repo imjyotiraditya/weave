@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use super::IntoProp;
+use super::tooltip::add_tooltip;
 use crate::app::input::PointerEvent;
 use crate::app::keyboard::KeyEvent;
 use crate::color::Color;
@@ -119,6 +120,13 @@ pub trait Styled: Sized {
     fn description(self, text: impl IntoProp<String>) -> Self {
         let text = text.into_prop();
         self.change(move |node| describe(node, text))
+    }
+
+    /// Shows a short text beside the view while the mouse rests on it. A touch
+    /// screen never shows it, so the view must make sense without.
+    fn tooltip(self, text: impl IntoProp<String>) -> Self {
+        let text = text.into_prop();
+        self.change(move |node| add_tooltip(node, text))
     }
 
     /// Runs `f` when the view is tapped.

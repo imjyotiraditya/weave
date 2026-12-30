@@ -6,6 +6,7 @@
 mod common;
 
 use std::path::Path;
+use std::time::Duration;
 
 use common::load_font;
 use whiplash::prelude::*;
@@ -162,6 +163,24 @@ fn an_open_menu() {
     window.press(Key::Named(NamedKey::Tab), Modifiers::empty());
     window.press(Key::Named(NamedKey::Enter), Modifiers::empty());
     check("menu.png", [300, 260], window);
+}
+
+#[test]
+fn a_tooltip() {
+    load_font();
+    set_theme(Theme::default().font_family("Ubuntu"));
+    let root = || {
+        view! {
+            Column(padding: 24, size: Length::Fill) {
+                Button("Save", tooltip: "Keeps the changes", on_click: || {})
+            }
+        }
+    };
+    let mut window = TestWindow::new(200, 130, root).with_buffers(1);
+    window.frame(0.0);
+    window.hover(40.0, 40.0);
+    std::thread::sleep(Duration::from_millis(550));
+    check("tooltip.png", [200, 130], window);
 }
 
 #[test]

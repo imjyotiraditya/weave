@@ -205,6 +205,9 @@ impl Teller<'_> {
         if let Some(description) = description {
             about.set_label(description);
         }
+        if let Some(meaning) = meaning.filter(|meaning| !meaning.tooltip.is_empty()) {
+            about.set_tooltip(&*meaning.tooltip);
+        }
         if let Some(selected) = meaning.and_then(|meaning| meaning.selected) {
             about.set_toggled(selected.into());
         }

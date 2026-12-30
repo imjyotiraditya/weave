@@ -15,7 +15,7 @@ pub(crate) mod style;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use slotmap::{SlotMap, new_key_type};
+use slotmap::{SlotMap, SparseSecondaryMap, new_key_type};
 
 use self::element::Element;
 use self::focus::Focus;
@@ -26,7 +26,9 @@ use crate::reactive::on_cleanup;
 
 pub(crate) use self::bind::{bind, bind_element};
 pub(crate) use self::focus::{apply_focus_request, focus};
-pub(crate) use self::meaning::{Kind, describe, describe_kind, describe_selected};
+pub(crate) use self::meaning::{
+    Kind, describe, describe_kind, describe_selected, describe_tooltip,
+};
 pub(crate) use self::node::{Node, Typing};
 
 new_key_type! {
@@ -48,15 +50,15 @@ pub(crate) struct OpenLayer {
     pub node: NodeId,
     /// Runs when it is to close.
     pub dismiss: Rc<dyn Fn()>,
-    pub popup: Option<Popup>,
+    /// Receives keys while nothing has the focus.
+    pub keys: NodeId,
 }
 
-/// The content of a layer that opens beside a view.
+/// Something that shows beside a view, above everything else.
 #[derive(Clone, Copy)]
 pub(crate) struct Popup {
     pub content: NodeId,
-    /// Stands in the view it opens beside.
-    pub place: NodeId,
+    pub beside: NodeId,
 }
 
 #[derive(Default)]
@@ -66,6 +68,9 @@ pub(crate) struct Tree {
     pub needs_layout: bool,
     /// The topmost last.
     pub layers: Vec<OpenLayer>,
+    pub popups: Vec<Popup>,
+    /// Told when the mouse comes to a node and when it leaves.
+    pub on_hover: SparseSecondaryMap<NodeId, Rc<dyn Fn(bool)>>,
     /// Screen area left by nodes that are gone.
     pub damage: Region,
     pub animating: Vec<NodeId>,
@@ -161,12 +166,15 @@ impl Tree {
         self.detach(id);
         let mut stack = vec![id];
         while let Some(n) = stack.pop() {
+            self.on_hover.remove(n);
             if let Some(node) = self.nodes.remove(n) {
                 stack.extend(node.children);
             }
         }
         self.layers
             .retain(|layer| self.nodes.contains_key(layer.node));
+        self.popups
+            .retain(|popup| self.nodes.contains_key(popup.content));
         if self.root == Some(id) {
             self.root = None;
         }
@@ -275,14 +283,14 @@ impl Tree {
         Some(origin)
     }
 
-    /// The area in the window of the view that `id` is written in.
-    pub fn area_around(&self, id: NodeId) -> Option<Rect> {
-        let mut parent = self.nodes.get(id)?.parent?;
-        while self.nodes[parent].style.layout == Layout::Contents {
-            parent = self.nodes[parent].parent?;
+    /// The area of `id` in the window, or if it takes up no space, of the view
+    /// it is written in.
+    pub fn area_of(&self, mut id: NodeId) -> Option<Rect> {
+        while self.nodes.get(id)?.style.layout == Layout::Contents {
+            id = self.nodes[id].parent?;
         }
-        let origin = self.screen_origin(parent)?;
-        Some(Rect::from_origin_size(origin, self.nodes[parent].size))
+        let origin = self.screen_origin(id)?;
+        Some(Rect::from_origin_size(origin, self.nodes[id].size))
     }
 
     /// The area the node and its descendants cover, before its own translation.

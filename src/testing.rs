@@ -19,6 +19,8 @@
 //! assert_eq!(window.frame(0.016).draw_calls, 0);
 //! ```
 
+use std::time::Instant;
+
 use crate::app::input::Input;
 use crate::app::keyboard::{Compose, KeyEvent, Preedit, compose, send_key};
 use crate::app::{advance, clipboard};
@@ -29,7 +31,7 @@ use crate::graphics::mesh::ATLAS;
 use crate::graphics::raster::{Raster, Target, Used, UsedHistory, to_rgba};
 use crate::graphics::region::{History, Region};
 use crate::graphics::scene::Scene;
-use crate::reactive::{Scope, batch};
+use crate::reactive::{Scope, batch, timer};
 use crate::text;
 use crate::theme::theme;
 use crate::tree::{invalidate_all, show, with_tree};
@@ -141,11 +143,13 @@ impl TestWindow {
         Rect::new(0.0, 0.0, width, height)
     }
 
-    /// Advances to a frame `dt` seconds after the last one and draws it.
+    /// Advances to a frame `dt` seconds after the last one and draws it. Timers
+    /// go by the real time.
     pub fn frame(&mut self, dt: f32) -> FrameCost {
         let theme = theme();
         let viewport = self.viewport();
         let window = viewport.scale(self.scale).round_out();
+        timer::run_due(Instant::now());
         advance(&mut self.input, dt, viewport.size, &theme);
         let background = theme.colors.background;
         let damage = with_tree(|t| self.scene.update(t, &theme, background));
@@ -198,6 +202,11 @@ impl TestWindow {
         self.collect(&self.viewport().scale(self.scale).round_out().into());
         self.draw(&mut pixels, &mut Used::default());
         to_rgba(&pixels)
+    }
+
+    /// Moves the mouse to a point without pressing it.
+    pub fn hover(&mut self, x: f32, y: f32) {
+        self.input.hover(Some(Point::new(x, y)));
     }
 
     /// Presses and releases at a point.

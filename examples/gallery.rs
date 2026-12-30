@@ -66,10 +66,16 @@ fn Counter() -> impl View {
                 IconButton(
                     REMOVE,
                     description: "Remove one",
+                    tooltip: "Remove one",
                     enabled: move || count.get() > 0,
                     on_click: move || count.update(|c| *c -= 1),
                 )
-                IconButton(ADD, description: "Add one", on_click: move || count.update(|c| *c += 1))
+                IconButton(
+                    ADD,
+                    description: "Add one",
+                    tooltip: "Add one",
+                    on_click: move || count.update(|c| *c += 1),
+                )
             }
             Row(gap: 8) {
                 Stack {

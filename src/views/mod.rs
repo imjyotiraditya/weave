@@ -13,6 +13,7 @@ mod prop;
 mod scroll;
 pub(crate) mod styled;
 mod text;
+mod tooltip;
 mod when;
 
 pub use canvas::Canvas;

@@ -57,7 +57,7 @@ fn screen(state: State) -> impl View {
             TextInput(text)
             Select(choice, options: [(0, "Zero"), (1, "One"), (2, "Two")])
             if page.get() {
-                Switch(page)
+                Switch(page, tooltip: "Step {step}")
                 for i in 0..step.get() % 5 {
                     Chip("Chip {i}")
                 }

@@ -25,10 +25,8 @@ pub(crate) fn layout(tree: &mut Tree, viewport: Size, theme: &Theme) {
     };
     measure(tree, root, Constraints::tight(viewport), theme);
     place(tree, root, Point::ZERO, false);
-    for i in 0..tree.layers.len() {
-        if let Some(popup) = tree.layers[i].popup {
-            place_popup(tree, popup, viewport, theme);
-        }
+    for i in 0..tree.popups.len() {
+        place_popup(tree, tree.popups[i], viewport, theme);
     }
     tree.needs_layout = false;
 }
@@ -36,8 +34,8 @@ pub(crate) fn layout(tree: &mut Tree, viewport: Size, theme: &Theme) {
 /// Puts a popup below the view it belongs to, or above it where there is more
 /// room, and no higher than that room.
 fn place_popup(tree: &mut Tree, popup: Popup, viewport: Size, theme: &Theme) {
-    let Popup { content, place: at } = popup;
-    let Some(anchor) = tree.area_around(at) else {
+    let Popup { content, beside } = popup;
+    let Some(anchor) = tree.area_of(beside) else {
         return;
     };
     let node = &tree.nodes[content];

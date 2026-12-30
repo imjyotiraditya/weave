@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use crate::geometry::{Point, Rect, Size};
 use crate::tree::style::Layout;
-use crate::tree::{Invalidate, NodeId, Tree, assign, focus, with_tree};
+use crate::tree::{Invalidate, Node, NodeId, Tree, assign, focus, with_tree};
 
 /// Distance a pointer may travel before a press becomes a scroll.
 const TOUCH_SLOP: f32 = 8.0;
@@ -43,6 +43,8 @@ pub struct PointerEvent {
 #[derive(Default)]
 pub(crate) struct Input {
     hovered: Option<NodeId>,
+    /// The node that was last told that the mouse is over it.
+    told: Option<NodeId>,
     captured: Option<NodeId>,
     scroller: Option<NodeId>,
     scrolling: bool,
@@ -56,11 +58,33 @@ pub(crate) struct Input {
 /// The topmost interactive or scrolling node under `pos`.
 fn target(tree: &mut Tree, pos: Point) -> Option<NodeId> {
     tree.update_bounds();
-    hit(tree, tree.root?, pos, Point::ZERO)
+    let reacts = |_, node: &Node| node.is_interactive() || node.style.scroll;
+    hit(tree, tree.root?, pos, Point::ZERO, &reacts)
 }
 
-/// The same within `id`, whose parent has moved its content by `offset`.
-fn hit(tree: &Tree, id: NodeId, pos: Point, offset: Point) -> Option<NodeId> {
+/// The node under `pos` that is told about the mouse.
+fn hover_target(tree: &mut Tree, pos: Point) -> Option<NodeId> {
+    if tree.on_hover.is_empty() {
+        return None;
+    }
+    tree.update_bounds();
+    let told = |id, node: &Node| node.is_interactive() || tree.on_hover.contains_key(id);
+    let mut next = hit(tree, tree.root?, pos, Point::ZERO, &told);
+    while let Some(id) = next.filter(|&id| !tree.on_hover.contains_key(id)) {
+        next = tree.nodes[id].parent;
+    }
+    next
+}
+
+/// The topmost node under `pos` within `id` that is disabled or `wanted`. The
+/// parent of `id` has moved its content by `offset`.
+fn hit(
+    tree: &Tree,
+    id: NodeId,
+    pos: Point,
+    offset: Point,
+    wanted: &impl Fn(NodeId, &Node) -> bool,
+) -> Option<NodeId> {
     let node = tree.nodes.get(id)?;
     let offset = offset + node.style.translate;
     if !node.bounds.translate(offset).contains(pos) {
@@ -75,12 +99,11 @@ fn hit(tree: &Tree, id: NodeId, pos: Point, offset: Point) -> Option<NodeId> {
         .children
         .iter()
         .rev()
-        .find_map(|&c| hit(tree, c, pos, inside))
+        .find_map(|&c| hit(tree, c, pos, inside, wanted))
     {
         return Some(found);
     }
-    let reacts = node.is_interactive() || node.style.scroll;
-    (reacts && rect.contains(pos)).then_some(id)
+    (rect.contains(pos) && wanted(id, node)).then_some(id)
 }
 
 fn nearest_scroller(tree: &Tree, from: NodeId) -> Option<NodeId> {
@@ -133,6 +156,12 @@ impl Input {
     /// Tracks the interactive node under a mouse that is not pressed; `None`
     /// when the mouse left the window.
     pub fn hover(&mut self, pos: Option<Point>) {
+        let told = pos.and_then(|pos| with_tree(|t| hover_target(t, pos)));
+        if told != self.told {
+            self.tell_hover(false);
+            self.told = told;
+            self.tell_hover(true);
+        }
         let target = pos.and_then(|pos| {
             with_tree(|t| {
                 let id = target(t, pos)?;
@@ -152,7 +181,17 @@ impl Input {
         self.hovered = target;
     }
 
+    fn tell_hover(&self, inside: bool) {
+        let handler = self
+            .told
+            .and_then(|id| with_tree(|t| t.on_hover.get(id).cloned()));
+        if let Some(handler) = handler {
+            handler(inside);
+        }
+    }
+
     pub fn pointer_down(&mut self, pos: Point) {
+        self.tell_hover(false);
         let (target, scroller, typed) = with_tree(|t| {
             let target = target(t, pos);
             let scroller = target.and_then(|id| nearest_scroller(t, id));
@@ -266,6 +305,7 @@ impl Input {
 
     /// Scrolls whatever is under `pos`; `by` is how far its content moves.
     pub fn wheel(&mut self, pos: Point, by: Point) {
+        self.tell_hover(false);
         with_tree(|t| {
             let Some(target) = target(t, pos) else {
                 return;

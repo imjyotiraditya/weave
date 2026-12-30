@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::load_font;
 use whiplash::prelude::*;
 use whiplash::testing::TestWindow;
@@ -249,4 +251,56 @@ fn arrows_enter_a_menu_that_was_opened_with_the_pointer() {
     press(&mut window, NamedKey::ArrowDown);
     press(&mut window, NamedKey::Enter);
     assert_eq!((open.get(), chosen.get()), (false, 2));
+}
+
+#[test]
+fn a_tooltip_shows_while_the_mouse_rests() {
+    load_font();
+    let (clicks, asking) = (signal(0), signal(false));
+    let mut window = TestWindow::new(300, 300, move || {
+        view! {
+            Column {
+                Stack(size: 100, on_click: move || clicks.update(|c| *c += 1)) {
+                    // It does not react to the pointer itself.
+                    Stack(size: 50, tooltip: "Hint")
+                }
+                if asking.get() {
+                    Dialog { Text("Sure?") }
+                }
+            }
+        }
+    })
+    .with_buffers(1);
+    let rest = |window: &mut TestWindow| {
+        window.frame(0.0);
+        let before = window.pixels();
+        std::thread::sleep(Duration::from_millis(550));
+        window.frame(0.0);
+        window.pixels() != before
+    };
+    window.frame(0.0);
+    let empty = window.pixels();
+
+    window.hover(80.0, 80.0);
+    assert!(!rest(&mut window), "it has no hint there");
+    window.hover(20.0, 20.0);
+    assert!(rest(&mut window));
+    window.hover(80.0, 80.0);
+    window.frame(0.0);
+    window.hover(200.0, 200.0);
+    window.frame(0.0);
+    assert!(window.pixels() == empty, "it is gone");
+
+    window.hover(20.0, 20.0);
+    assert!(rest(&mut window));
+    click(&mut window, 20.0, 20.0);
+    assert_eq!(clicks.get(), 1, "the view below is clicked");
+    window.hover(20.0, 20.0);
+    assert!(!rest(&mut window), "a press ends it");
+
+    asking.set(true);
+    window.frame(0.0);
+    window.hover(200.0, 200.0);
+    window.hover(20.0, 20.0);
+    assert!(!rest(&mut window), "the dialog covers it");
 }

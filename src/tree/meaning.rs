@@ -17,6 +17,7 @@ pub(crate) enum Kind {
 #[derive(Default)]
 pub(crate) struct Meaning {
     pub description: String,
+    pub tooltip: String,
     /// Whether it is chosen, if it can be.
     pub selected: Option<bool>,
     pub kind: Option<Kind>,
@@ -34,6 +35,13 @@ pub(crate) fn describe(id: NodeId, description: Prop<String>) {
     follow(id, description, |meaning| &mut meaning.description);
     #[cfg(not(feature = "accessibility"))]
     let _ = (id, description);
+}
+
+pub(crate) fn describe_tooltip(id: NodeId, text: Prop<String>) {
+    #[cfg(feature = "accessibility")]
+    follow(id, text, |meaning| &mut meaning.tooltip);
+    #[cfg(not(feature = "accessibility"))]
+    let _ = (id, text);
 }
 
 /// Has the node, which can be clicked, tell whether it is chosen.

@@ -73,8 +73,8 @@ to date. Other threads write to a signal through its `sender()`. The pages of
 `cargo run --release --example gallery` shows the widgets, and `languages` an
 interface that changes its language while it runs.
 
-All widgets work with the keyboard: Tab moves the focus. `enabled`, `focus` and
-`on_key` are properties of every view. On Wayland a keyboard on the screen can
+All widgets work with the keyboard: Tab moves the focus. `enabled`, `focus`,
+`on_key` and `tooltip` are properties of every view. On Wayland a keyboard on the screen can
 type, through version 1 or 3 of the text input protocol.
 
 `Theme::right_to_left` mirrors the interface for languages written that way. With
