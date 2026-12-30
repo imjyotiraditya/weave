@@ -70,6 +70,8 @@ pub struct TestWindow {
     /// The buffers a window system would cycle through; empty unless asked for.
     buffers: Vec<Buffer>,
     frames: u32,
+    /// Nothing was drawn at this size yet.
+    resized: bool,
     scope: Scope,
 }
 
@@ -94,6 +96,7 @@ impl TestWindow {
             raster: Raster::default(),
             buffers: Vec::new(),
             frames: 0,
+            resized: false,
             scope,
         }
     }
@@ -125,6 +128,7 @@ impl TestWindow {
     /// to a logical pixel.
     pub fn resize(&mut self, width: u32, height: u32, scale: f32) {
         self.size = [width, height];
+        self.resized = true;
         self.scale = scale;
         text::set_scale(scale);
         self.scene.resize(self.viewport().size, scale);
@@ -158,7 +162,7 @@ impl TestWindow {
             texture_bytes: self.take_textures(),
             ..FrameCost::default()
         };
-        if damage.is_empty() {
+        if damage.is_empty() && !std::mem::take(&mut self.resized) {
             return cost;
         }
         self.frames += 1;

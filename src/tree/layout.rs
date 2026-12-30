@@ -25,10 +25,14 @@ pub(crate) fn layout(tree: &mut Tree, viewport: Size, theme: &Theme) {
     };
     measure(tree, root, Constraints::tight(viewport), theme);
     place(tree, root, Point::ZERO, false);
+    tree.needs_layout = false;
+}
+
+/// Puts every popup beside its view, which scrolling moves without a layout.
+pub(crate) fn place_popups(tree: &mut Tree, viewport: Size, theme: &Theme) {
     for i in 0..tree.popups.len() {
         place_popup(tree, i, viewport, theme);
     }
-    tree.needs_layout = false;
 }
 
 /// Lays out a popup as wide as its content, within the window. It goes below the
@@ -43,6 +47,8 @@ fn place_popup(tree: &mut Tree, index: usize, viewport: Size, theme: &Theme) {
     let Some(anchor) = tree.area_of(beside) else {
         return;
     };
+    // Measuring it without limits would forget how far it is scrolled.
+    let scrolled = tree.nodes[content].scrolled();
     let width = match width {
         Some(width) if !tree.nodes[content].layout_dirty => width,
         _ => {
@@ -60,6 +66,8 @@ fn place_popup(tree: &mut Tree, index: usize, viewport: Size, theme: &Theme) {
         max: Size::new(width, below.max(above).max(0.0)),
     };
     let height = measure(tree, content, room, theme).height;
+    let node = &mut tree.nodes[content];
+    node.scroll = node.limit_scroll(scrolled);
     let down = height <= below || below >= above;
     let y = match down {
         true => anchor.bottom() + POPUP_GAP,

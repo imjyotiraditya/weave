@@ -5,7 +5,7 @@ use crate::geometry::Size;
 use crate::reactive::sender;
 use crate::reactive::ticker::run_tickers;
 use crate::theme::Theme;
-use crate::tree::layout::layout;
+use crate::tree::layout::{layout, place_popups};
 use crate::tree::{apply_focus_request, report_scrolling, with_tree};
 
 /// Brings the tree to the next frame, `dt` seconds after the last one. Returns
@@ -29,6 +29,7 @@ fn settle(viewport: Size, theme: &Theme) {
             if t.needs_layout {
                 layout(t, viewport, theme);
             }
+            place_popups(t, viewport, theme);
             t.reveal_focus();
             t.scrolled.is_empty() && t.focus_is_settled()
         });

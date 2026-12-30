@@ -5,6 +5,7 @@ mod common;
 use common::load_font;
 use whiplash::prelude::*;
 use whiplash::testing::TestWindow;
+use whiplash::{Key, Modifiers, NamedKey};
 
 fn page() -> impl View {
     view! {
@@ -80,4 +81,91 @@ fn a_covered_touch_or_a_drag_off_the_window_is_harmless() {
     window.click(f32::NAN, f32::INFINITY);
     window.frame(0.016);
     assert_eq!(level.get_untracked(), 0.0);
+}
+
+/// Whatever happens while a menu or a list is open, the window looks as if it
+/// had been laid out and drawn from nothing.
+#[test]
+fn what_opens_beside_a_view_stays_beside_it() {
+    load_font();
+    let (menu, asking) = (signal(false), signal(false));
+    let (items, words, shift) = (signal(3), signal(1), signal(0.0_f32));
+    let (scroll, choice) = (signal(0.0_f32), signal(0));
+    let root = move || {
+        view! {
+            Scroll(size: Length::Fill, offset: scroll, padding: 8, padding_top: shift, gap: 8) {
+                Row(gap: 8, justify: Justify::End) {
+                    Text("{items}", weight: 1)
+                    Stack {
+                        Button("Edit", tooltip: "{items}", on_click: move || menu.set(true))
+                        if menu.get() {
+                            Menu(on_close: move || menu.set(false)) {
+                                for i in 0..items.get() {
+                                    MenuItem(
+                                        "{i} {\"word \".repeat(words.get())}",
+                                        enabled: i % 3 != 2,
+                                        on_click: move || asking.set(i % 2 == 0),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Select(choice, options: (0..20).map(|i| (i, "long ".repeat(i))))
+                if asking.get() {
+                    Dialog(on_close: move || asking.set(false)) {
+                        Select(choice, options: [(0, "Zero"), (1, "One")])
+                    }
+                }
+                Stack(height: 300)
+            }
+        }
+    };
+    let (mut width, mut height) = (240, 200);
+    let mut window = TestWindow::new(width, height, root).with_buffers(2);
+    let mut state = 7_u32;
+    let mut random = move |limit: u32| {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (state >> 8) % limit
+    };
+    let keys = [
+        NamedKey::Tab,
+        NamedKey::Enter,
+        NamedKey::ArrowDown,
+        NamedKey::ArrowUp,
+        NamedKey::Escape,
+    ];
+    for step in 0..600 {
+        let at = [random(width) as f32, random(height) as f32];
+        match random(12) {
+            0 => menu.update(|m| *m = !*m),
+            1 => items.set(random(9)),
+            2 => words.set(random(12) as usize),
+            3 => shift.set(random(200) as f32 / 1.5),
+            4 => scroll.set(random(200) as f32 / 1.5),
+            5 => {
+                (width, height) = (1 + random(300), 1 + random(300));
+                let scale = [1.0, 1.25, 2.0][random(3) as usize];
+                window.resize(width, height, scale);
+            }
+            6 => {
+                let mut theme = Theme::default().font_family("Ubuntu");
+                theme.right_to_left = random(2) == 0;
+                set_theme(theme);
+            }
+            7 | 8 => window.click(at[0], at[1]),
+            9 => window.hover(at[0], at[1]),
+            _ => {
+                let key = keys[random(keys.len() as u32) as usize];
+                window.press(Key::Named(key), Modifiers::empty());
+            }
+        }
+        window.frame(0.016);
+        let pixels = window.pixels();
+        assert!(pixels == window.redrawn_pixels(), "step {step} is drawn");
+        // Lays out everything again.
+        set_theme((*theme()).clone());
+        window.frame(0.016);
+        assert!(pixels == window.pixels(), "step {step} is laid out");
+    }
 }
