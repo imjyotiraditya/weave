@@ -15,7 +15,7 @@ again. While nothing changes, nothing runs.
 
 - Views are written in Rust with `view!`, and checked by the compiler.
 - Draws with OpenGL, or with the processor alone on a device without a GPU.
-- Runs on Windows, and on Linux with Wayland or X11.
+- Runs on Windows, on Linux with Wayland or X11, and in the browser.
 - Widgets for forms, menus, dialogs and long lists, in a light and a dark theme.
 - Keyboard, touch, input methods, screen readers and right-to-left languages.
 - Views can be tested without a window.

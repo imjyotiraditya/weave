@@ -112,8 +112,9 @@
 //!
 //! # Platforms and features
 //!
-//! Whiplash runs on Windows, and on Linux with Wayland or X11. A [`Renderer`]
-//! draws the window, with OpenGL or without a GPU.
+//! Whiplash runs on Windows, on Linux with Wayland or X11, and in the browser
+//! with the `software` renderer. A [`Renderer`] draws the window, with OpenGL or
+//! without a GPU.
 //!
 //! | Feature | Adds |
 //! |---|---|
