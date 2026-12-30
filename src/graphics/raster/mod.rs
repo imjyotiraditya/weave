@@ -8,7 +8,7 @@ mod triangles;
 use std::collections::HashMap;
 use std::ops::Range;
 
-use self::boxes::draw_box;
+use self::boxes::{CornerCache, draw_box};
 use self::color::{RGB, multiply, over, pack};
 use self::texture::{Texels, Texture};
 use self::triangles::Triangles;
@@ -84,6 +84,7 @@ fn rows_of(command: &Command, glyphs: &[GlyphBox], target: &Target<'_>) -> Range
 pub(crate) struct Raster {
     textures: HashMap<TextureId, Texture>,
     triangles: Triangles,
+    corners: CornerCache,
     /// The rows each command of a group draws in.
     rows: Vec<Range<i64>>,
 }
@@ -150,7 +151,7 @@ impl Raster {
     }
 
     fn draw_shape(
-        &self,
+        &mut self,
         batches: &Batches,
         command: &Command,
         background: Premultiplied,
@@ -164,7 +165,7 @@ impl Raster {
                     target.row(y, &(left..right)).fill(pack(background) & RGB);
                 }
             }
-            Command::Box(clip, shape) => draw_box(shape, *clip, target),
+            Command::Box(clip, shape) => draw_box(shape, *clip, &mut self.corners, target),
             Command::Text {
                 clip,
                 color,
@@ -301,6 +302,8 @@ mod tests {
             (4.0, 5.0, 20.0, 18.0, 0.0),
             (4.0, 5.0, 20.0, 18.0, 6.0),
             (4.3, 5.6, 20.0, 18.0, 6.0),
+            (4.0, 5.0, 12.0, 12.0, 6.0),
+            (4.0, 5.0, 13.0, 13.0, 6.5),
             (4.5, 5.0, 12.0, 12.0, 6.0),
             (-5.0, 20.0, 60.0, 30.0, 9.0),
             (3.0, 8.0, 25.0, 1.0, 0.0),
@@ -341,6 +344,22 @@ mod tests {
                 assert!(red(a).abs_diff(red(b)) <= most, "{rect:?}, {radius}");
             }
             reset_atlas();
+        }
+    }
+
+    #[test]
+    fn a_box_far_larger_than_the_window_is_drawn() {
+        for (far, radius) in [(1e6, 0.0), (1e6, 1e6), (1e12, 0.0), (1e30, 20.0)] {
+            let shape = RoundBox {
+                rect: Rect::new(-far, -far, 2.0 * far, 2.0 * far),
+                corners: radius.into(),
+                color: Color::WHITE.into(),
+            };
+            let mut batches = Batches::default();
+            batches.clear(WINDOW);
+            batches.push_box(WINDOW, &shape, Point::ZERO, 1.0);
+            let pixels = draw_batches(&mut Raster::default(), &batches);
+            assert!(pixels.iter().all(|&p| p == 0x00ff_ffff), "{far}, {radius}");
         }
     }
 
