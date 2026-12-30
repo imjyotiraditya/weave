@@ -1,10 +1,38 @@
 # Whiplash
 
+[![CI](https://github.com/imjyotiraditya/whiplash/actions/workflows/ci.yml/badge.svg)](https://github.com/imjyotiraditya/whiplash/actions/workflows/ci.yml)
+
 A small declarative GUI toolkit for Rust, for desktops and embedded Linux.
 
 The interface is built once, as a tree of views. When a value changes, only the
 properties that read it are updated, and only the pixels that differ are drawn
 again. While nothing changes, nothing runs.
+
+<p>
+  <img src="tests/pictures/light.png" width="320" alt="Buttons, switches, a slider and a card in the light theme">
+  <img src="tests/pictures/dark.png" width="320" alt="The same widgets in the dark theme">
+</p>
+
+- Views are written in Rust with `view!`, and checked by the compiler.
+- Draws with OpenGL, or with the processor alone on a device without a GPU.
+- Runs on Windows, and on Linux with Wayland or X11.
+- Widgets for forms, menus, dialogs and long lists, in a light and a dark theme.
+- Keyboard, touch, input methods, screen readers and right-to-left languages.
+- Views can be tested without a window.
+
+Whiplash is young. The interface of the crate may still change between versions, and
+the [known limits](#known-limits) say what is missing.
+
+## Getting started
+
+Whiplash is not on crates.io yet:
+
+```toml
+[dependencies]
+whiplash = { git = "https://github.com/imjyotiraditya/whiplash" }
+```
+
+It needs Rust 1.95 or later. A window with a counter:
 
 ```rust
 use whiplash::prelude::*;
@@ -29,6 +57,21 @@ fn main() -> Result<(), whiplash::Error> {
 ```
 
 Whiplash bundles no fonts, so register the ones your theme uses.
+
+The examples show more:
+
+```sh
+cargo run --release --example gallery     # the widgets
+cargo run --release --example languages   # changes its language while it runs
+cargo run --release --example remote      # values from another thread
+```
+
+They load Noto Sans from `/usr/share/fonts/truetype/noto`. Elsewhere, set
+`WHIPLASH_FONT_DIR` to a directory with `NotoSans-Regular.ttf` and
+`NotoSans-Bold.ttf`.
+
+`cargo doc --open --all-features` builds the documentation, which describes every
+public item and the whole syntax of `view!`.
 
 ## Writing views
 
@@ -59,8 +102,7 @@ A component is used like any other view, as `Heating(on: on, target: level)`, an
 also takes the properties that all views share, such as `padding`.
 
 A property takes a value, a `Signal` or a closure, and the last two keep it up
-to date. Other threads write to a signal through its `sender()`. The pages of
-`view!` and `component` in the documentation describe the whole syntax.
+to date. Other threads write to a signal through its `sender()`.
 
 | | |
 |---|---|
@@ -70,29 +112,49 @@ to date. Other threads write to a signal through its `sender()`. The pages of
 | Surfaces | `Card`, `Dialog`, `Menu`, `Divider`, `Progress` |
 | Time | `ticker`, `transition`, `timer`, `Signal::stale_after` |
 
-`cargo run --release --example gallery` shows the widgets, and `languages` an
-interface that changes its language while it runs.
-
 All widgets work with the keyboard: Tab moves the focus. `enabled`, `focus`,
-`on_key` and `tooltip` are properties of every view. On Wayland a keyboard on the screen can
-type, through version 1 or 3 of the text input protocol.
+`on_key` and `tooltip` are properties of every view. `Theme::right_to_left`
+mirrors the interface for languages written that way.
 
-`Theme::right_to_left` mirrors the interface for languages written that way. With
-the feature `accessibility` screen readers can read and use it; `description`
-names what has no text, such as an icon.
+With the feature `accessibility` screen readers can read and use the interface;
+`description` names what has no text, such as an icon.
 
-## Platforms
+## Testing
 
-Windows, and Linux on Wayland or X11. Rust 1.95 or later.
+With the feature `testing`, `TestWindow` runs a view without a window or a GPU:
 
-There are two renderers. OpenGL needs version 2.1 or OpenGL ES 2.0 and later.
-The software renderer needs no GPU and loads no graphics driver, which saves
-most of the memory a window takes; it suits small screens and screens that
-change in few places. If both are built in, choose with
-`App::renderer(Renderer::Software)`.
+```rust
+use whiplash::prelude::*;
+use whiplash::testing::TestWindow;
+
+#[test]
+fn a_press_counts() {
+    let count = signal(0);
+    let mut window = TestWindow::new(200, 100, move || view! {
+        Stack(size: 50, on_click: move || count.update(|c| *c += 1))
+    });
+    window.frame(0.0);
+    window.click(20.0, 20.0);
+    assert_eq!(count.get(), 1);
+}
+```
+
+## Embedded Linux
 
 A device usually needs one renderer and one window system:
-`default-features = false, features = ["software", "wayland"]`.
+
+```toml
+whiplash = { git = "https://github.com/imjyotiraditya/whiplash", default-features = false, features = ["software", "wayland"] }
+```
+
+- **OpenGL** needs version 2.1, or OpenGL ES 2.0, or later. It suits screens
+  where large areas move.
+- **Software** loads no graphics driver, which saves most of the memory a window
+  takes. It suits small screens and screens that change in few places.
+
+If both are built in, choose with `App::renderer(Renderer::Software)`. On Wayland
+a keyboard on the screen can type, through version 1 or 3 of the text input
+protocol.
 
 | Feature | Adds |
 |---|---|
@@ -106,9 +168,14 @@ A device usually needs one renderer and one window system:
 
 ## Benchmarks
 
-The same screens in whiplash and in Slint 1.19.1, each redrawn 60 times a second.
-CPU per update is all CPU time of the program divided by the number of updates.
-Medians of 10 runs; an embedded board will give other numbers.
+The same screens in whiplash and in Slint 1.19.1, each redrawn 60 times a second,
+measured in December 2026. CPU per update is all CPU time of the program divided
+by the number of updates. Medians of 10 runs. The best number of each row is
+bold where the difference means something.
+
+No board has been measured yet, and one will give other numbers. The programs
+are not part of this repository, so take the numbers as a report, not as
+something you can repeat from here.
 
 Linux on Wayland (Weston without a display), drawn by the processor, on a virtual
 machine with two cores of an EPYC 7763:
@@ -156,10 +223,10 @@ The same laptop, with OpenGL:
 | Crates | **62** | 245 | 270 |
 | Clean build | **48 s** | 101 s | 118 s |
 
-While nothing changes, all of them use 0.4 to 0.5 % of one core on Windows and 0.2 %
-on Linux, measuring included. Most runs are within 10 to 50 % of each other and a
-few are further off, so small differences mean little. Skia with partial rendering
-measured much the same as without it.
+While nothing changes, all of them use 0.4 to 0.5 % of one core on Windows and
+0.2 % on Linux, measuring included. Most runs are within 10 to 50 % of each other
+and a few are further off, so small differences mean little. Skia with partial
+rendering measured much the same as without it.
 
 Most of the memory with OpenGL is the driver's. Part of whiplash's GPU time is a
 copy of the window that it needs where the system does not tell the age of the
@@ -169,7 +236,23 @@ back buffer, as here.
 
 - One window per process.
 - Needs a window system; it does not draw to a display directly.
+- Not tried on macOS.
+- Screen readers are tested through the interfaces they use, not yet with the
+  readers themselves.
+
+## Contributing
+
+Issues and pull requests are welcome. Before you send a change:
+
+```sh
+cargo fmt --all
+cargo clippy --workspace --all-targets --all-features
+cargo test --workspace --all-features
+```
+
+A change to how something is drawn comes with a test that fails without it.
 
 ## Licence
 
-MIT or Apache-2.0, at your option.
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. What you
+contribute is licensed the same way, without further terms.
