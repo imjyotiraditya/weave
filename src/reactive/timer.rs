@@ -1,9 +1,10 @@
 //! Work done after a delay, and data that is too old.
 
 use std::cell::RefCell;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use slotmap::{SlotMap, new_key_type};
+use web_time::Instant;
 
 use crate::reactive::{Signal, batch, effect, on_cleanup, signal};
 

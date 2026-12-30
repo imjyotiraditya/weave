@@ -2827,6 +2827,7 @@ dependencies = [
  "unicode-segmentation",
  "wayland-client",
  "wayland-protocols",
+ "web-time",
  "whiplash-macros",
  "winit",
  "zeno",

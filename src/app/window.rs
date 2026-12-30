@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event_loop::ActiveEventLoop;
+#[cfg(target_family = "wasm")]
+use winit::platform::web::WindowAttributesExtWebSys;
 use winit::window::{Fullscreen, ImePurpose, Window, WindowAttributes};
 
 #[cfg(feature = "accessibility")]
@@ -71,6 +73,14 @@ fn attributes(event_loop: &ActiveEventLoop, app: &App) -> WindowAttributes {
         .with_active(app.focused)
         // Screen readers have to know the window before it shows.
         .with_visible(cfg!(not(feature = "accessibility")));
+    #[cfg(target_family = "wasm")]
+    {
+        attributes = attributes.with_append(true);
+    }
+    // The page decides where its canvas is and how large.
+    if cfg!(target_family = "wasm") {
+        return attributes;
+    }
     let monitor = event_loop.primary_monitor();
     let (width, height) = (app.size.width, app.size.height);
     attributes = match app.scale {

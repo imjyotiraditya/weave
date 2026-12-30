@@ -1,8 +1,9 @@
 //! What happens on each event of the window system.
 
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use web_time::Instant;
 use winit::application::ApplicationHandler;
 use winit::event::{
     ElementState, Ime, MouseButton, MouseScrollDelta, StartCause, Touch, TouchPhase, WindowEvent,
@@ -88,6 +89,7 @@ impl Handler {
     }
 
     fn fail(&mut self, event_loop: &ActiveEventLoop, error: Error) {
+        log::error!("{error}");
         self.error = Some(error);
         event_loop.exit();
     }
@@ -182,6 +184,12 @@ impl Handler {
     }
 }
 
+/// Whether it is minimised, or not laid out yet.
+fn has_no_size(screen: &Screen) -> bool {
+    let size = screen.window.inner_size();
+    size.width == 0 || size.height == 0
+}
+
 /// Called after each event, not in `about_to_wait`: from there Windows would
 /// notice only when the next event arrives.
 fn exit_if_asked(event_loop: &ActiveEventLoop) {
@@ -215,7 +223,11 @@ impl ApplicationHandler<Wake> for Handler {
         #[cfg(feature = "clipboard")]
         super::clipboard::connect(event_loop);
         match Screen::open(event_loop, &self.app) {
-            Ok(screen) => self.screen = Some(screen),
+            Ok(screen) => {
+                // A canvas gets its size only after it is on the page.
+                self.hidden = has_no_size(&screen);
+                self.screen = Some(screen);
+            }
             Err(e) => return self.fail(event_loop, e),
         }
         if let Some(build) = self.root.take() {
@@ -288,8 +300,7 @@ impl Handler {
                 if let Err(e) = screen.resize() {
                     return self.fail(event_loop, e);
                 }
-                let size = screen.window.inner_size();
-                let minimised = size.width == 0 || size.height == 0;
+                let minimised = has_no_size(screen);
                 if minimised != self.hidden {
                     self.hide(minimised);
                 }
@@ -298,6 +309,7 @@ impl Handler {
                 self.hide(occluded);
                 sender::apply_sent();
             }
+            WindowEvent::RedrawRequested if self.hidden => {}
             WindowEvent::RedrawRequested => self.frame(event_loop),
             WindowEvent::Focused(true) => {
                 screen.forget_typing();

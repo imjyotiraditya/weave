@@ -37,6 +37,7 @@ softbuffer = { version = "0.4.8", optional = true, default-features = false }
 unicode-bidi = { version = "0.3.18", default-features = false, features = ["hardcoded-data", "std"] }
 unicode-linebreak = "0.1.5"
 unicode-segmentation = "1.13"
+web-time = "1.1"
 whiplash-macros = { version = "0.1.0", path = "macros" }
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 zeno = "0.3.3"

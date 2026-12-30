@@ -5,7 +5,7 @@
 //! enclosing scroll container, the press is cancelled and the container
 //! scrolls instead; releasing it flings.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use crate::geometry::{Point, Rect, Size};
 use crate::tree::style::Layout;
@@ -128,6 +128,24 @@ fn is_horizontal(tree: &Tree, scroller: NodeId) -> bool {
         .is_some_and(|n| n.style.layout == Layout::Row)
 }
 
+/// Scrolls by `delta` what is around `from` and scrolls that way: the nearest
+/// that is not at its end. Returns it, or the nearest if all are.
+fn scroll_nearest(tree: &mut Tree, from: NodeId, horizontal: bool, delta: Point) -> Option<NodeId> {
+    let mut nearest = None;
+    let mut next = nearest_scroller(tree, from);
+    while let Some(id) = next {
+        if is_horizontal(tree, id) == horizontal {
+            if scroll_by(tree, id, delta) {
+                return Some(id);
+            }
+            nearest = nearest.or(Some(id));
+        }
+        let parent = tree.nodes[id].parent;
+        next = parent.and_then(|parent| nearest_scroller(tree, parent));
+    }
+    nearest
+}
+
 /// Scrolls `id` by `delta` along its axis; returns whether it moved.
 fn scroll_by(tree: &mut Tree, id: NodeId, delta: Point) -> bool {
     let Some(node) = tree.nodes.get(id) else {
@@ -236,23 +254,17 @@ impl Input {
         self.last = pos;
         self.last_time = Some(now);
 
-        if let Some(scroller) = self.scroller
+        let travel = pos - self.down_at;
+        let (across, down) = (travel.x.abs(), travel.y.abs());
+        if let Some(from) = self.scroller
             && !self.scrolling
+            && across.max(down) > TOUCH_SLOP
+            && let Some(scroller) = with_tree(|t| scroll_nearest(t, from, across > down, delta))
         {
-            let horizontal = with_tree(|t| is_horizontal(t, scroller));
-            let travel = pos - self.down_at;
-            let (along, across) = if horizontal {
-                (travel.x.abs(), travel.y.abs())
-            } else {
-                (travel.y.abs(), travel.x.abs())
-            };
-            if along > TOUCH_SLOP && along > across {
-                self.scrolling = true;
-                self.cancel_press(pos);
-            }
-        }
-
-        if self.scrolling {
+            self.scroller = Some(scroller);
+            self.scrolling = true;
+            self.cancel_press(pos);
+        } else if self.scrolling {
             if let Some(s) = self.scroller {
                 with_tree(|t| scroll_by(t, s, delta));
             }
@@ -314,14 +326,15 @@ impl Input {
             let Some(target) = target(t, pos) else {
                 return;
             };
-            if let Some(s) = nearest_scroller(t, target) {
-                // A plain wheel also moves what only scrolls sideways.
-                let x = match by.x {
-                    0.0 if t.nodes[s].mirrored => -by.y,
-                    0.0 => by.y,
-                    x => x,
-                };
-                scroll_by(t, s, Point::ZERO - Point::new(x, by.y));
+            let sideways = by.x.abs() > by.y.abs();
+            let found = scroll_nearest(t, target, sideways, Point::ZERO - by);
+            // A plain wheel also moves what only scrolls sideways.
+            if found.is_none()
+                && !sideways
+                && let Some(s) = nearest_scroller(t, target)
+            {
+                let x = if t.nodes[s].mirrored { by.y } else { -by.y };
+                scroll_by(t, s, Point::new(x, 0.0));
             }
         });
     }
@@ -431,6 +444,48 @@ mod tests {
         input.pointer_up(Point::new(10.0, 60.0));
         assert_eq!(clicks.get_untracked(), 0);
         assert_eq!(with_tree(|t| t.nodes[id].scroll.y), 30.0);
+    }
+
+    /// A page with a box that scrolls down and a row that scrolls sideways.
+    fn nested() -> [NodeId; 3] {
+        let page = view! {
+            Scroll(height: 200) {
+                Scroll(height: 100) { Stack(width: 200, height: 130) }
+                Scroll(layout: Layout::Row, width: 200) { Stack(width: 400, height: 50) }
+                Stack(width: 200, height: 400)
+            }
+        }
+        .node();
+        with_tree(|t| t.root = Some(page));
+        scene();
+        with_tree(|t| [page, t.nodes[page].children[0], t.nodes[page].children[1]])
+    }
+
+    #[test]
+    fn the_wheel_goes_on_outside_what_is_at_its_end() {
+        let [page, inner, row] = nested();
+        let scroll = |id| with_tree(|t| t.nodes[id].scroll);
+        let mut input = Input::default();
+        let down = Point::new(0.0, -30.0);
+        input.wheel(Point::new(10.0, 10.0), down);
+        assert_eq!((scroll(inner).y, scroll(page).y), (30.0, 0.0));
+        input.wheel(Point::new(10.0, 10.0), down);
+        assert_eq!((scroll(inner).y, scroll(page).y), (30.0, 30.0));
+        input.wheel(Point::new(10.0, 90.0), down);
+        assert_eq!((scroll(row).x, scroll(page).y), (0.0, 60.0));
+        input.wheel(Point::new(10.0, 60.0), Point::new(-30.0, 0.0));
+        assert_eq!((scroll(row).x, scroll(page).y), (30.0, 60.0));
+    }
+
+    #[test]
+    fn a_drag_scrolls_what_scrolls_its_way() {
+        let [page, _, row] = nested();
+        let scroll = |id| with_tree(|t| t.nodes[id].scroll);
+        let mut input = Input::default();
+        input.pointer_down(Point::new(10.0, 130.0));
+        input.pointer_move(Point::new(12.0, 100.0));
+        input.pointer_up(Point::new(12.0, 100.0));
+        assert_eq!((scroll(row).x, scroll(page).y), (0.0, 30.0));
     }
 
     #[test]

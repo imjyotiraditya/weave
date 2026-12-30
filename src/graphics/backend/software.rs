@@ -52,7 +52,8 @@ impl Backend for Software {
     }
 
     fn waits_for_display(&self) -> bool {
-        false
+        // A browser asks for each frame when it is ready for one.
+        cfg!(target_family = "wasm")
     }
 
     fn resize(&mut self, [width, height]: [NonZeroU32; 2], scale: f32) -> Result<(), Error> {

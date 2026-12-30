@@ -15,6 +15,8 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
 use winit::event_loop::EventLoop;
+#[cfg(target_family = "wasm")]
+use winit::platform::web::EventLoopExtWebSys;
 
 use self::handler::{Handler, Wake};
 use self::keyboard::KeyEvent;
@@ -198,6 +200,9 @@ impl App {
 
     /// Opens the window, builds the root view and runs until it is closed.
     ///
+    /// In a browser the window is a canvas added to the page, whose style sheet
+    /// sets its size, and this returns at once.
+    ///
     /// # Panics
     ///
     /// If the display offers no OpenGL configuration with 8 bits per colour.
@@ -215,10 +220,19 @@ impl App {
             // Fails once the event loop is gone, and nobody is left to wake.
             let _ = proxy.send_event(Wake);
         });
-        let mut handler = Handler::new(self, Box::new(move || root().node()));
-        event_loop
-            .run_app(&mut handler)
-            .map_err(|e| Error::new(ErrorKind::EventLoop, e))?;
-        handler.error.map_or(Ok(()), Err)
+        let handler = Handler::new(self, Box::new(move || root().node()));
+        #[cfg(target_family = "wasm")]
+        {
+            event_loop.spawn_app(handler);
+            Ok(())
+        }
+        #[cfg(not(target_family = "wasm"))]
+        {
+            let mut handler = handler;
+            event_loop
+                .run_app(&mut handler)
+                .map_err(|e| Error::new(ErrorKind::EventLoop, e))?;
+            handler.error.map_or(Ok(()), Err)
+        }
     }
 }

@@ -8,8 +8,9 @@ pub(crate) use self::field::Field;
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use web_time::Instant;
 use winit::keyboard::{Key, NamedKey};
 
 use self::field::LineMotion;

@@ -19,7 +19,7 @@
 //! assert_eq!(window.frame(0.016).draw_calls, 0);
 //! ```
 
-use std::time::Instant;
+use web_time::Instant;
 
 use crate::app::input::Input;
 use crate::app::keyboard::{Compose, KeyEvent, Preedit, compose, send_key};
