@@ -56,6 +56,18 @@ jobs:
       - run: cargo build --release --target aarch64-unknown-linux-gnu --no-default-features --features opengl,x11 --example gallery
       - run: cargo build --release --target aarch64-unknown-linux-gnu --no-default-features --features software,wayland --example gallery
 
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --target wasm32-unknown-unknown --no-default-features --features opengl -- -D warnings
+      - run: cargo clippy --target wasm32-unknown-unknown --no-default-features --features software -- -D warnings
+
   window-systems:
     # Opens a window on each and keeps a picture of it.
     runs-on: ubuntu-latest
