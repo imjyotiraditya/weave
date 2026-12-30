@@ -12,13 +12,14 @@ use crate::color::Premultiplied;
 use crate::error::Error;
 use crate::graphics::batch::Batches;
 use crate::graphics::mesh::{TextureId, Upload};
-use crate::graphics::raster::{Raster, Target, to_rgba};
+use crate::graphics::raster::{Raster, Target, UsedHistory, to_rgba};
 use crate::graphics::region::{History, Region};
 
 struct Software {
     raster: Raster,
     surface: Surface<OwnedDisplayHandle, Rc<Window>>,
     history: History,
+    used: UsedHistory,
     size: [u32; 2],
     scale: f32,
 }
@@ -34,6 +35,7 @@ pub fn open(
         raster: Raster::default(),
         surface,
         history: History::default(),
+        used: UsedHistory::default(),
         size: [1; 2],
         scale: 1.0,
     };
@@ -77,8 +79,10 @@ impl Backend for Software {
 
     fn draw(&mut self, batches: &Batches, background: Premultiplied) -> Result<(), Error> {
         let mut buffer = self.surface.buffer_mut().map_err(renderer_error)?;
-        let mut target = Target::new(&mut buffer, self.size, self.scale);
+        let mut used = self.used.take(buffer.age().into());
+        let mut target = Target::new(&mut buffer, &mut used, self.size, self.scale);
         self.raster.draw(batches, background, &mut target);
+        self.used.add(used);
         Ok(())
     }
 

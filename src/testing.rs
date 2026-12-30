@@ -26,7 +26,7 @@ use crate::geometry::{Point, Rect, Size};
 use crate::graphics::batch::Batches;
 use crate::graphics::image::Images;
 use crate::graphics::mesh::ATLAS;
-use crate::graphics::raster::{Raster, Target, to_rgba};
+use crate::graphics::raster::{Raster, Target, Used, UsedHistory, to_rgba};
 use crate::graphics::region::{History, Region};
 use crate::graphics::scene::Scene;
 use crate::reactive::{Scope, batch};
@@ -60,6 +60,7 @@ pub struct TestWindow {
     input: Input,
     batches: Batches,
     history: History,
+    used: UsedHistory,
     /// In physical pixels.
     size: [u32; 2],
     scale: f32,
@@ -85,6 +86,7 @@ impl TestWindow {
             input: Input::default(),
             batches: Batches::default(),
             history: History::default(),
+            used: UsedHistory::default(),
             size: [width, height],
             scale: 1.0,
             raster: Raster::default(),
@@ -173,7 +175,9 @@ impl TestWindow {
         cost.geometry_bytes =
             size_of_val(&batches.vertices[..]) + size_of_val(&batches.indices[..]);
         if let Some(mut buffer) = self.buffers.pop() {
-            self.draw(&mut buffer.pixels);
+            let mut used = self.used.take(age);
+            self.draw(&mut buffer.pixels, &mut used);
+            self.used.add(used);
             buffer.drawn = Some(self.frames);
             self.buffers.insert(0, buffer);
         }
@@ -192,7 +196,7 @@ impl TestWindow {
     pub fn redrawn_pixels(&mut self) -> Vec<u8> {
         let mut pixels = self.empty_pixels();
         self.collect(&self.viewport().scale(self.scale).round_out().into());
-        self.draw(&mut pixels);
+        self.draw(&mut pixels, &mut Used::default());
         to_rgba(&pixels)
     }
 
@@ -267,8 +271,8 @@ impl TestWindow {
         }
     }
 
-    fn draw(&mut self, pixels: &mut [u32]) {
-        let mut target = Target::new(pixels, self.size, self.scale);
+    fn draw(&mut self, pixels: &mut [u32], used: &mut Used) {
+        let mut target = Target::new(pixels, used, self.size, self.scale);
         let background = self.scene.background();
         self.raster.draw(&self.batches, background, &mut target);
     }

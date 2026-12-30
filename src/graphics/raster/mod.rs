@@ -4,6 +4,7 @@ mod boxes;
 mod color;
 mod texture;
 mod triangles;
+mod used;
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -19,6 +20,7 @@ use crate::geometry::Rect;
 use crate::text::GlyphBox;
 
 pub(crate) use self::color::to_rgba;
+pub(crate) use self::used::{Used, UsedHistory};
 
 /// Rows drawn at a time: few enough for their pixels to stay in the cache while
 /// one shape is drawn over another.
@@ -27,6 +29,7 @@ const BAND: usize = 32;
 /// The pixels to draw to, as rows of `0x00RRGGBB`.
 pub(crate) struct Target<'a> {
     pixels: &'a mut [u32],
+    used: &'a mut Used,
     size: [u32; 2],
     scale: f32,
     /// The rows drawn at the moment.
@@ -34,9 +37,11 @@ pub(crate) struct Target<'a> {
 }
 
 impl<'a> Target<'a> {
-    pub fn new(pixels: &'a mut [u32], size: [u32; 2], scale: f32) -> Self {
+    /// `used` is about the same pixels.
+    pub fn new(pixels: &'a mut [u32], used: &'a mut Used, size: [u32; 2], scale: f32) -> Self {
         Self {
             pixels,
+            used,
             size,
             scale,
             band: 0..size[1].into(),
@@ -50,9 +55,19 @@ impl<'a> Target<'a> {
         [left, top, right, bottom.min(self.band.end).max(top)]
     }
 
+    /// Pixels to draw to.
     fn row(&mut self, y: i64, x: &Range<i64>) -> &mut [u32] {
+        self.used.mark(y, x);
         let start = y as usize * self.size[0] as usize;
         &mut self.pixels[start + x.start as usize..start + x.end as usize]
+    }
+
+    /// Leaves only the background.
+    fn clear(&mut self, y: i64, x: &Range<i64>) {
+        let width = self.size[0] as usize;
+        let start = y as usize * width;
+        self.used
+            .clear(y, x, &mut self.pixels[start..start + width]);
     }
 }
 
@@ -106,6 +121,7 @@ impl Raster {
     }
 
     pub fn draw(&mut self, batches: &Batches, background: Premultiplied, target: &mut Target<'_>) {
+        target.used.prepare(target.size, pack(background) & RGB);
         let is_draw = |command: &Command| matches!(command, Command::Draw(_));
         let mut commands = &batches.commands[..];
         while let Some((first, rest)) = commands.split_first() {
@@ -116,7 +132,7 @@ impl Raster {
             }
             let count = commands.iter().position(is_draw);
             let (group, rest) = commands.split_at(count.unwrap_or(commands.len()));
-            self.draw_in_bands(batches, group, background, target);
+            self.draw_in_bands(batches, group, target);
             commands = rest;
         }
     }
@@ -127,13 +143,7 @@ impl Raster {
         }
     }
 
-    fn draw_in_bands(
-        &mut self,
-        batches: &Batches,
-        group: &[Command],
-        background: Premultiplied,
-        target: &mut Target<'_>,
-    ) {
+    fn draw_in_bands(&mut self, batches: &Batches, group: &[Command], target: &mut Target<'_>) {
         let mut rows = std::mem::take(&mut self.rows);
         rows.clear();
         rows.extend(group.iter().map(|c| rows_of(c, &batches.glyphs, target)));
@@ -142,7 +152,7 @@ impl Raster {
             target.band = top..(top + BAND as i64).min(whole.end);
             for (command, rows) in group.iter().zip(&rows) {
                 if rows.start < target.band.end && target.band.start < rows.end {
-                    self.draw_shape(batches, command, background, target);
+                    self.draw_shape(batches, command, target);
                 }
             }
         }
@@ -150,19 +160,13 @@ impl Raster {
         self.rows = rows;
     }
 
-    fn draw_shape(
-        &mut self,
-        batches: &Batches,
-        command: &Command,
-        background: Premultiplied,
-        target: &mut Target<'_>,
-    ) {
+    fn draw_shape(&mut self, batches: &Batches, command: &Command, target: &mut Target<'_>) {
         match command {
             Command::Clear { covered: true, .. } => {}
             Command::Clear { area, .. } => {
                 let [left, top, right, bottom] = target.clip(*area);
                 for y in top..bottom {
-                    target.row(y, &(left..right)).fill(pack(background) & RGB);
+                    target.clear(y, &(left..right));
                 }
             }
             Command::Box(clip, shape) => draw_box(shape, *clip, &mut self.corners, target),
@@ -229,7 +233,8 @@ mod tests {
 
     fn draw_batches(raster: &mut Raster, batches: &Batches) -> Vec<u32> {
         let mut pixels = vec![0; (SIZE * SIZE) as usize];
-        let mut target = Target::new(&mut pixels, [SIZE; 2], 1.0);
+        let mut used = Used::default();
+        let mut target = Target::new(&mut pixels, &mut used, [SIZE; 2], 1.0);
         raster.draw(batches, Color::BLACK.into(), &mut target);
         pixels
     }
@@ -373,7 +378,9 @@ mod tests {
             batches.push_box(WINDOW, &shape, Point::ZERO, 1.0);
             let pixels = draw_batches(&mut raster, &batches);
             let mut expected = vec![0; (SIZE * SIZE) as usize];
-            let mut target = Target::new(&mut expected, [SIZE; 2], 1.0);
+            let mut used = Used::default();
+            used.prepare([SIZE; 2], 0);
+            let mut target = Target::new(&mut expected, &mut used, [SIZE; 2], 1.0);
             draw_any_box(&shape, &rect, target.clip(WINDOW), &mut target);
             for (at, (a, b)) in pixels.iter().zip(&expected).enumerate() {
                 let (a, b) = (a.to_be_bytes(), b.to_be_bytes());
