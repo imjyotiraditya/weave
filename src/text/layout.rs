@@ -223,6 +223,19 @@ struct Indented {
     width: f32,
 }
 
+impl Indented {
+    fn move_to_the_right(self, layout: &mut TextLayout, stops: &mut [Stop]) {
+        let indent = layout.size.width - self.width;
+        for glyph in &mut layout.glyphs[self.glyphs] {
+            glyph.at.x += indent;
+        }
+        for stop in stops.iter_mut().filter(|stop| stop.line == self.index) {
+            stop.x += indent;
+            stop.end += indent;
+        }
+    }
+}
+
 impl Fonts {
     fn layout(
         &mut self,
@@ -330,16 +343,9 @@ impl Fonts {
             start += paragraph.len() + 1;
         }
         layout.size = Size::new(layout.size.width.ceil(), lines as f32 * height);
+        let stops = stops.map(Vec::as_mut_slice).unwrap_or_default();
         for line in indented {
-            let indent = layout.size.width - line.width;
-            for glyph in &mut layout.glyphs[line.glyphs] {
-                glyph.at.x += indent;
-            }
-            let stops = stops.iter_mut().flat_map(|stops| stops.iter_mut());
-            for stop in stops.filter(|stop| stop.line == line.index) {
-                stop.x += indent;
-                stop.end += indent;
-            }
+            line.move_to_the_right(&mut layout, stops);
         }
         layout
     }

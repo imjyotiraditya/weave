@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use winit::application::ApplicationHandler;
 use winit::event::{
-    ElementState, Ime, MouseButton, MouseScrollDelta, StartCause, TouchPhase, WindowEvent,
+    ElementState, Ime, MouseButton, MouseScrollDelta, StartCause, Touch, TouchPhase, WindowEvent,
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::keyboard::ModifiersState;
@@ -304,39 +304,8 @@ impl Handler {
                 screen.window.request_redraw();
             }
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
-            WindowEvent::KeyboardInput { event, .. } => {
-                let event = KeyEvent {
-                    key: event.logical_key,
-                    text: event
-                        .text
-                        .map_or_else(String::new, |text| text.as_str().into()),
-                    pressed: event.state == ElementState::Pressed,
-                    repeat: event.repeat,
-                    modifiers: self.modifiers,
-                };
-                batch(|| {
-                    if !send_key(&event)
-                        && let Some(f) = &self.app.on_key
-                    {
-                        f(&event);
-                    }
-                });
-            }
-            WindowEvent::Ime(event) => batch(|| match event {
-                Ime::Enabled => {}
-                Ime::Preedit(text, caret) => {
-                    let caret = caret.map_or(text.len(), |(_, end)| end);
-                    compose(Compose::Show(Preedit {
-                        text,
-                        caret,
-                        ..Preedit::default()
-                    }));
-                }
-                Ime::Commit(text) => {
-                    send_key(&KeyEvent::composed(text));
-                }
-                Ime::Disabled => compose(Compose::Show(Preedit::default())),
-            }),
+            WindowEvent::KeyboardInput { event, .. } => self.key(event),
+            WindowEvent::Ime(event) => batch(|| input_method(event)),
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = screen.logical(position);
                 if self.mouse_down {
@@ -370,25 +339,66 @@ impl Handler {
             }
             WindowEvent::Touch(touch) => {
                 let pos = screen.logical(touch.location);
-                match touch.phase {
-                    TouchPhase::Started if self.touch.is_none() => {
-                        self.touch = Some(touch.id);
-                        self.input.pointer_down(pos);
-                    }
-                    _ if self.touch != Some(touch.id) => {}
-                    TouchPhase::Started => {}
-                    TouchPhase::Moved => self.input.pointer_move(pos),
-                    TouchPhase::Ended => {
-                        self.touch = None;
-                        self.input.pointer_up(pos);
-                    }
-                    TouchPhase::Cancelled => {
-                        self.touch = None;
-                        self.input.pointer_cancel(pos);
-                    }
-                }
+                self.touch(touch, pos);
             }
             _ => {}
         }
+    }
+
+    fn key(&self, event: winit::event::KeyEvent) {
+        let text = event.text.map(|text| text.as_str().to_owned());
+        let event = KeyEvent {
+            key: event.logical_key,
+            text: text.unwrap_or_default(),
+            pressed: event.state == ElementState::Pressed,
+            repeat: event.repeat,
+            modifiers: self.modifiers,
+        };
+        batch(|| {
+            if !send_key(&event)
+                && let Some(f) = &self.app.on_key
+            {
+                f(&event);
+            }
+        });
+    }
+
+    /// Follows the first finger; others that join it do nothing.
+    fn touch(&mut self, touch: Touch, pos: Point) {
+        match touch.phase {
+            TouchPhase::Started if self.touch.is_none() => {
+                self.touch = Some(touch.id);
+                self.input.pointer_down(pos);
+            }
+            _ if self.touch != Some(touch.id) => {}
+            TouchPhase::Started => {}
+            TouchPhase::Moved => self.input.pointer_move(pos),
+            TouchPhase::Ended => {
+                self.touch = None;
+                self.input.pointer_up(pos);
+            }
+            TouchPhase::Cancelled => {
+                self.touch = None;
+                self.input.pointer_cancel(pos);
+            }
+        }
+    }
+}
+
+fn input_method(event: Ime) {
+    match event {
+        Ime::Enabled => {}
+        Ime::Preedit(text, caret) => {
+            let caret = caret.map_or(text.len(), |(_, end)| end);
+            compose(Compose::Show(Preedit {
+                text,
+                caret,
+                ..Preedit::default()
+            }));
+        }
+        Ime::Commit(text) => {
+            send_key(&KeyEvent::composed(text));
+        }
+        Ime::Disabled => compose(Compose::Show(Preedit::default())),
     }
 }
