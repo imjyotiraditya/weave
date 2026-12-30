@@ -21,13 +21,10 @@ pub fn cover<'a>(
     let first = row_at(low[1]).max(top);
     let end = row_at(high[1]).min(bottom);
     // Smooth edges are full of triangles between the centres of two pixels.
-    let misses = low[0] >> POINT == high[0] >> POINT
-        && (low[0] & 255 > CENTRE || high[0] & 255 < CENTRE)
-        || low[0] >= right << POINT
-        || high[0] <= left << POINT;
+    let columns = row_at(low[0]).max(left)..(((high[0] - CENTRE) >> POINT) + 1).min(right);
     rows.clear();
-    if !misses {
-        rows.resize((end - first).max(0) as usize, left..right);
+    if !columns.is_empty() {
+        rows.resize((end - first).max(0) as usize, columns);
     }
     let count = if rows.is_empty() { 0 } else { outline.len() };
     let mut before = outline.last().copied().unwrap_or_default();

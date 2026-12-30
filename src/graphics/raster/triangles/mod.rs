@@ -11,7 +11,7 @@ mod shade;
 use std::ops::Range;
 
 use self::cover::cover;
-use self::shade::{Shade, Slope};
+use self::shade::{Plane, Shade};
 use super::Target;
 use super::color::{RGB, fill_row, image_row, multiply, over, pack};
 use super::texture::Texture;
@@ -34,6 +34,8 @@ type Spot = [i64; 2];
 /// Its memory is kept from frame to frame.
 #[derive(Default)]
 pub struct Triangles {
+    /// Where the vertices of a call are.
+    spots: Vec<Spot>,
     fan: Vec<u16>,
     outline: Vec<Spot>,
     rows: Vec<Range<i64>>,
@@ -52,27 +54,39 @@ impl Triangles {
             clip: target.clip(draw.clip),
             rows: &mut self.rows,
         };
+        let indices = &batches.indices[draw.indices.clone()];
+        let (Some(&low), Some(&high)) = (indices.iter().min(), indices.iter().max()) else {
+            return;
+        };
         let vertices = &batches.vertices[draw.base..];
-        let scale = target.scale;
-        let place = |&i: &u16| spot(vertices[usize::from(i)].pos, scale);
-        let (mut triangles, _) = batches.indices[draw.indices.clone()].as_chunks::<3>();
-        while let Some((&first, rest)) = triangles.split_first() {
-            let corners = first.map(|i| vertices[usize::from(i)]);
+        let spots = &mut self.spots;
+        spots.clear();
+        let used = &vertices[low.into()..=high.into()];
+        spots.extend(used.iter().map(|v| spot(v.pos, target.scale)));
+        let place = |&i: &u16| spots[usize::from(i - low)];
+        let (mut triangles, _) = indices.as_chunks::<3>();
+        while let Some((first, rest)) = triangles.split_first() {
             triangles = rest;
+            let spots = first.each_ref().map(place);
+            // Most are, where a large mesh changed in a few places.
+            if brush.is_outside(&spots) {
+                continue;
+            }
+            let corners = first.map(|i| vertices[usize::from(i)]);
             let Some(color) = brush.solid(&corners) else {
-                brush.blend(&corners, target);
+                brush.blend(&corners, &spots, target);
                 continue;
             };
             // Convex shapes come as a fan of triangles, often very thin ones.
             let same = |i: u16| vertices[usize::from(i)].color == corners[0].color;
-            let count = fan::collect(first, rest, same, &mut self.fan);
+            let count = fan::collect(*first, rest, same, &mut self.fan);
             self.outline.clear();
             self.outline.extend(self.fan.iter().map(place));
             triangles = &rest[count..];
             if count > 0 && is_convex(&self.outline) {
                 brush.fill(&self.outline, color, target);
             } else {
-                for triangle in std::iter::once(&first).chain(&rest[..count]) {
+                for triangle in std::iter::once(first).chain(&rest[..count]) {
                     brush.fill(&triangle.each_ref().map(place), color, target);
                 }
             }
@@ -106,6 +120,16 @@ struct Brush<'a> {
 }
 
 impl Brush<'_> {
+    /// Whether a triangle is on the outer side of one side of the clip.
+    fn is_outside(&self, spots: &[Spot; 3]) -> bool {
+        let [left, top, right, bottom] = self.clip.map(|side| side << POINT);
+        let all = |is_out: &dyn Fn(&Spot) -> bool| spots.iter().all(is_out);
+        all(&|s| s[1] <= top)
+            || all(&|s| s[1] >= bottom)
+            || all(&|s| s[0] <= left)
+            || all(&|s| s[0] >= right)
+    }
+
     /// The texture's colour if all corners are at the same point of it, as in
     /// shapes that have none.
     fn texel(&self, [a, b, c]: &[Vertex; 3]) -> Option<u32> {
@@ -130,24 +154,28 @@ impl Brush<'_> {
     }
 
     /// Draws a triangle whose colour differs from pixel to pixel.
-    fn blend(&mut self, corners: &[Vertex; 3], target: &mut Target<'_>) {
-        let spots = corners.each_ref().map(|v| spot(v.pos, target.scale));
-        if area(spots) == 0 {
+    fn blend(&mut self, corners: &[Vertex; 3], spots: &[Spot; 3], target: &mut Target<'_>) {
+        if area(*spots) == 0 {
             return;
         }
         let texel = self.texel(corners);
-        let rows = cover(&spots, self.clip, self.rows);
+        let rows = cover(spots, self.clip, self.rows);
         if rows.len() == 0 {
             return;
         }
-        let shade = Shade::new(corners, &spots);
+        let plane = Plane::new(spots);
+        let shade = Shade::new(corners, &plane);
+        // Steep edges have many rows without a pixel.
+        let rows = rows.filter(|(_, row)| !row.is_empty());
         if let Some(texel) = texel {
-            for (y, row) in rows {
-                if shade.is_level() {
+            if shade.is_level() {
+                for (y, row) in rows {
                     let color = multiply(shade.at(row.start, y), texel);
                     fill_row(target.row(y, &row), color);
-                    continue;
                 }
+                return;
+            }
+            for (y, row) in rows {
                 for (under, x) in target.row(y, &row).iter_mut().zip(row) {
                     *under = over(*under, multiply(shade.at(x, y), texel));
                 }
@@ -157,7 +185,7 @@ impl Brush<'_> {
         let texture = self.texture;
         let [u, v] = [0, 1].map(|i| {
             let places = corners.each_ref().map(|v| texture.place(v.uv, i));
-            Slope::new(&spots, places)
+            plane.slope(places)
         });
         // Most images are drawn at their own size.
         let straight = u.along_x == 1 << SHARE && v.along_x == 0;

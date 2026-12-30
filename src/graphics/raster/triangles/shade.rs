@@ -15,7 +15,7 @@ pub enum Shade {
 }
 
 impl Shade {
-    pub fn new(corners: &[Vertex; 3], spots: &[Spot; 3]) -> Self {
+    pub fn new(corners: &[Vertex; 3], plane: &Plane) -> Self {
         let colors = corners.each_ref().map(|v| v.color);
         let [a, b, c] = colors;
         if a == b && b == c {
@@ -25,11 +25,11 @@ impl Shade {
         let color = colors.into_iter().find(|&c| c != none).unwrap_or(none);
         if colors.iter().all(|&c| c == color || c == none) {
             let share = colors.map(|c| if c == none { 0.0 } else { 256.0 });
-            return Self::Fading(pack(color), Slope::new(spots, share));
+            return Self::Fading(pack(color), plane.slope(share));
         }
         let channels = colors.map(|c| pack(c).to_le_bytes());
         Self::Many(std::array::from_fn(|i| {
-            Slope::new(spots, channels.map(|c| c[i].into()))
+            plane.slope(channels.map(|c| c[i].into()))
         }))
     }
 
@@ -54,6 +54,49 @@ impl Shade {
     }
 }
 
+/// The place of a triangle, for the values that change across it.
+pub struct Plane {
+    /// The sides from the first corner to the others, divided by the area.
+    to_b: [f64; 2],
+    to_c: [f64; 2],
+    /// The pixel the first corner is in, and from there to its centre.
+    from: [i64; 2],
+    to_centre: [f64; 2],
+}
+
+impl Plane {
+    /// The area must not be zero.
+    pub fn new(&[a, b, c]: &[Spot; 3]) -> Self {
+        let pixel = (1 << POINT) as f64;
+        let part = pixel / area([a, b, c]) as f64;
+        let side = |to: Spot| [0, 1].map(|i| (to[i] - a[i]) as f64 * part);
+        let from = a.map(|v| v >> POINT);
+        Self {
+            to_b: side(b),
+            to_c: side(c),
+            from,
+            to_centre: [0, 1].map(|i| from[i] as f64 + 0.5 - a[i] as f64 / pixel),
+        }
+    }
+
+    /// The value with these `values` at the corners.
+    pub fn slope(&self, [a, b, c]: [f32; 3]) -> Slope {
+        // Steeper than this only happens within less than a pixel.
+        const STEEP: f64 = (1_i64 << 40) as f64;
+        let fixed = |v: f64| nearest((v * (1 << SHARE) as f64).clamp(-STEEP, STEEP));
+        let (to_b, to_c) = (f64::from(b - a), f64::from(c - a));
+        let along_x = to_b * self.to_c[1] - to_c * self.to_b[1];
+        let along_y = to_c * self.to_b[0] - to_b * self.to_c[0];
+        let [dx, dy] = self.to_centre;
+        Slope {
+            start: fixed(f64::from(a) + along_x * dx + along_y * dy),
+            along_x: fixed(along_x),
+            along_y: fixed(along_y),
+            from: self.from,
+        }
+    }
+}
+
 /// A value that changes evenly across a triangle.
 #[derive(Clone, Copy)]
 pub struct Slope {
@@ -64,27 +107,6 @@ pub struct Slope {
 }
 
 impl Slope {
-    /// The value with these `values` at the corners.
-    pub fn new(&[a, b, c]: &[Spot; 3], [va, vb, vc]: [f32; 3]) -> Self {
-        // Steeper than this only happens within less than a pixel.
-        const STEEP: f64 = (1_i64 << 40) as f64;
-        let fixed = |v: f64| nearest((v * (1 << SHARE) as f64).clamp(-STEEP, STEEP));
-        let pixel = (1 << POINT) as f64;
-        let part = pixel / area([a, b, c]) as f64;
-        let (to_b, to_c) = (f64::from(vb - va), f64::from(vc - va));
-        let along_x = (to_b * (c[1] - a[1]) as f64 - to_c * (b[1] - a[1]) as f64) * part;
-        let along_y = (to_c * (b[0] - a[0]) as f64 - to_b * (c[0] - a[0]) as f64) * part;
-        let from = a.map(|v| v >> POINT);
-        // From the corner to the centre of the pixel it is in.
-        let [dx, dy] = [0, 1].map(|i| from[i] as f64 + 0.5 - a[i] as f64 / pixel);
-        Self {
-            start: fixed(f64::from(va) + along_x * dx + along_y * dy),
-            along_x: fixed(along_x),
-            along_y: fixed(along_y),
-            from,
-        }
-    }
-
     pub fn at(&self, x: i64, y: i64) -> i64 {
         self.start + self.along_x * (x - self.from[0]) + self.along_y * (y - self.from[1])
     }
