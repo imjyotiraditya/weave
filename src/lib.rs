@@ -46,8 +46,61 @@
 //! The properties all views share are the methods of [`Styled`], and those of
 //! one widget are the methods on its own page.
 //!
+//! # State
+//!
+//! What can change is in a [`Signal`], a small handle that is copied into
+//! closures. Text and properties that read it follow it, and so does an
+//! [`effect`]:
+//!
+//! ```
+//! use whiplash::prelude::*;
+//!
+//! let celsius = signal(20.0_f32);
+//! let shown = signal(String::new());
+//! effect(move || shown.set(format!("{:.0} °F", celsius.get() * 1.8 + 32.0)));
+//! celsius.set(25.0);
+//! assert_eq!(shown.get(), "77 °F");
+//! ```
+//!
+//! Signals belong to the thread of the interface. Other threads write to one
+//! through its [`sender`](Signal::sender), at any rate: only the last value before
+//! a frame counts.
+//!
+//! [`timer`] runs something later, [`ticker`] in every frame while something
+//! moves, and [`transition`] makes a value follow another smoothly.
+//!
+//! # Look
+//!
+//! Whiplash bundles no fonts: register those of the interface with
+//! [`register_font`] first, or text is left out. Colours, type and the metrics
+//! of the widgets come from the [`Theme`], which [`set_theme`] replaces at any
+//! time.
+//!
+//! ```
+//! use whiplash::prelude::*;
+//!
+//! let mut theme = Theme::default().font_family("Inter");
+//! theme.colors.accent = Color::hex(0x00796b);
+//! theme.components.button.radius = 22.0;
+//! set_theme(theme);
+//! ```
+//!
 //! To draw freely use a [`Canvas`], and for a node with its own size
-//! implement [`Element`].
+//! implement [`Element`]:
+//!
+//! ```
+//! use whiplash::PaintContext;
+//! use whiplash::prelude::*;
+//!
+//! fn level(share: Signal<f32>) -> impl View {
+//!     let draw = |cx: &mut PaintContext<'_>, share: &f32| {
+//!         let (mut area, color) = (cx.bounds(), cx.theme().colors.accent);
+//!         area.size.width *= share;
+//!         cx.fill_rect(area, 4.0, color);
+//!     };
+//!     view! { Canvas(share, draw, height: 8) }
+//! }
+//! ```
 //!
 //! # How updates work
 //!
@@ -56,6 +109,36 @@
 //! changed node invalidates either its paint or its layout; the next frame
 //! re-measures and redraws just the invalidated nodes, and repaints just the
 //! pixels that differ. While nothing changes there are no frames at all.
+//!
+//! # Platforms and features
+//!
+//! Whiplash runs on Windows, and on Linux with Wayland or X11. A [`Renderer`]
+//! draws the window, with OpenGL or without a GPU.
+//!
+//! | Feature | Adds |
+//! |---|---|
+//! | `opengl` | Drawing with OpenGL 2.1, OpenGL ES 2.0 or later |
+//! | `software` | Drawing without a GPU; off by default |
+//! | `wayland`, `x11` | The window systems to support on Linux |
+//! | `window-frame` | A title bar where a Wayland compositor draws none |
+//! | `clipboard` | Copying and pasting between applications |
+//! | `accessibility` | Support for screen readers; off by default |
+//! | `jpeg`, `svg`, `webp` | Image formats besides PNG |
+//! | `testing` | The module `testing`; off by default |
+//!
+//! A device usually needs one renderer and one window system:
+//!
+//! ```toml
+//! whiplash = { version = "0.1", default-features = false, features = ["software", "wayland"] }
+//! ```
+//!
+//! # Testing
+//!
+//! `testing::TestWindow` runs a view in memory. It takes clicks and keys, gives
+//! back the pixels, and counts what each frame costs.
+
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![warn(missing_docs)]
 
 // The macros name this crate, and it uses them itself.
 extern crate self as whiplash;
