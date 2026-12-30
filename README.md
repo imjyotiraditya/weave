@@ -115,14 +115,14 @@ machine with two cores of an EPYC 7763:
 
 | | whiplash | Slint |
 |---|---|---|
-| CPU per update, a changing number | **93 µs** | 170 µs |
-| CPU per update, a moving gauge | **302 µs** | 1279 µs |
-| CPU per update, a scrolling list of 1,000 rows | **313 µs** | 497 µs |
-| CPU per update, the whole screen | **529 µs** | 715 µs |
+| CPU per update, a changing number | **92 µs** | 162 µs |
+| CPU per update, a moving gauge | **255 µs** | 1173 µs |
+| CPU per update, a scrolling list of 1,000 rows | **215 µs** | 452 µs |
+| CPU per update, the whole screen | **462 µs** | 646 µs |
 | Peak memory, the list | **15 MB** | 25 MB |
 | Program size | **4.6 MB** | 16.5 MB |
 | Crates | **89** | 315 |
-| Clean build | **130 s** | 384 s |
+| Clean build | **128 s** | 391 s |
 
 Windows 11 on a laptop with a Ryzen 9 8945HS and its Radeon 780M, drawn by the
 processor:
