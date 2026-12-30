@@ -151,11 +151,11 @@ impl TestWindow {
     /// Advances to a frame `dt` seconds after the last one and draws it. Timers
     /// go by the real time.
     pub fn frame(&mut self, dt: f32) -> FrameCost {
-        let theme = theme();
         let viewport = self.viewport();
         let window = viewport.scale(self.scale).round_out();
         timer::run_due(Instant::now());
-        advance(&mut self.input, dt, viewport.size, &theme);
+        advance(&mut self.input, dt, viewport.size);
+        let theme = theme();
         let background = theme.colors.background;
         let damage = with_tree(|t| self.scene.update(t, &theme, background));
         let damage = damage.to_pixels(self.scale, viewport);

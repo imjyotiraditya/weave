@@ -120,8 +120,8 @@ impl Handler {
             if due > now { due } else { now + interval }
         });
 
+        let moving = advance(&mut self.input, dt, screen.viewport());
         let theme = theme();
-        let moving = advance(&mut self.input, dt, screen.viewport(), &theme);
         let updated = Instant::now();
 
         self.frames += 1;

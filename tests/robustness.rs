@@ -95,6 +95,22 @@ fn check_frame(window: &mut TestWindow, step: usize) {
 }
 
 #[test]
+fn a_theme_set_while_a_frame_starts_is_the_one_drawn() {
+    let root = || {
+        let ticker = ticker(|_| {
+            set_theme(Theme::dark());
+            false
+        });
+        ticker.start();
+        view! { Stack(size: Length::Fill) }
+    };
+    let mut window = TestWindow::new(10, 10, root).with_buffers(1);
+    window.frame(0.016);
+    let Color { r, g, b, .. } = Theme::dark().colors.background;
+    assert_eq!(window.pixels()[..3], [r, g, b]);
+}
+
+#[test]
 fn what_opens_beside_a_view_stays_beside_it() {
     load_font();
     let (menu, asking) = (signal(false), signal(false));
