@@ -56,13 +56,8 @@ pub fn over(under: u32, color: u32) -> u32 {
     if through == 0 {
         return color & RGB;
     }
-    let pair = |under: u32, color: u32| {
-        let sum = divide((under & PAIR) * through) + (color & PAIR);
-        // A colour may be brighter than its alpha, to add light.
-        let full = ((sum >> 8) & 0x0001_0001) * 255;
-        (sum | full) & PAIR
-    };
-    (pair(under, color) | pair(under >> 8, color >> 8) << 8) & RGB
+    let pair = |shift: u32| add_pair(under >> shift, (color >> shift) & PAIR, through);
+    (pair(0) | pair(8) << 8) & RGB
 }
 
 /// `color` in front of a row, as strong as `mask` says for each pixel.
@@ -88,13 +83,44 @@ fn mask_block(block: &mut [u32; 8], mask: &[u8; 8], color: u32) {
     for (under, &share) in block.iter_mut().zip(mask) {
         let share = u32::from(share);
         let through = 255 - divide(alpha * share);
-        let pair = |under: u32, color: u32| {
-            let sum = divide((under & PAIR) * through) + divide(color * share);
-            let full = ((sum >> 8) & 0x0001_0001) * 255;
-            (sum | full) & PAIR
-        };
-        *under = pair(*under, even) | pair(*under >> 8, odd) << 8;
+        *under = add_pair(*under, divide(even * share), through)
+            | add_pair(*under >> 8, divide(odd * share), through) << 8;
     }
+}
+
+/// The `texels` of an image in front of a row, all as strong as `share` of 255.
+pub fn image_row(row: &mut [u32], texels: &[u32], share: u32) {
+    let (blocks, rest) = row.as_chunks_mut::<8>();
+    let (images, image_rest) = texels.as_chunks::<8>();
+    for (block, texels) in blocks.iter_mut().zip(images) {
+        // Most of an image is either opaque or empty.
+        if share == 255 && texels.iter().fold(u32::MAX, |all, t| all & t) >> 24 == 255 {
+            *block = texels.map(|texel| texel & RGB);
+        } else if texels.iter().fold(0, |any, t| any | t) != 0 {
+            image_pixels(block, texels, share);
+        }
+    }
+    image_pixels(rest, image_rest, share);
+}
+
+/// Without the shortcuts of [`over`] and [`multiply`], as in [`mask_block`].
+#[inline]
+fn image_pixels(row: &mut [u32], texels: &[u32], share: u32) {
+    for (under, &texel) in row.iter_mut().zip(texels) {
+        let even = divide((texel & PAIR) * share);
+        let odd = divide(((texel >> 8) & PAIR) * share);
+        let through = 255 - (odd >> 16);
+        *under = add_pair(*under, even, through) | (add_pair(*under >> 8, odd, through) & 255) << 8;
+    }
+}
+
+/// Two channels of `color` in front of those of `under`.
+#[inline(always)]
+fn add_pair(under: u32, color: u32, through: u32) -> u32 {
+    let sum = divide((under & PAIR) * through) + color;
+    // A colour may be brighter than its alpha, to add light.
+    let full = ((sum >> 8) & 0x0001_0001) * 255;
+    (sum | full) & PAIR
 }
 
 pub fn fill_row(row: &mut [u32], color: u32) {
@@ -121,6 +147,24 @@ mod tests {
         }
         assert_eq!(blend(0, u32::MAX, 128), 0x8080_8080);
         assert_eq!(multiply(0x80ff_4000, 0x80ff_ffff), 0x40ff_4000);
+    }
+
+    #[test]
+    fn an_image_gets_the_colours_of_its_pixels() {
+        let mixed = (0..256_u32).map(|i| i.wrapping_mul(0x9e37_79b9).rotate_left(i % 32));
+        // Opaque and empty for a while, then anything.
+        let texels = [0xff12_3456; 20].into_iter().chain([0; 20]).chain(mixed);
+        let texels = Vec::from_iter(texels);
+        for share in [0, 1, 100, 254, 255] {
+            for under in [0, RGB, 0x0012_80fe] {
+                let expected = texels
+                    .iter()
+                    .map(|&texel| over(under, multiply(share * 0x0101_0101, texel)));
+                let mut row = vec![under; texels.len()];
+                image_row(&mut row, &texels, share);
+                assert_eq!(row, Vec::from_iter(expected), "{share} on {under:#x}");
+            }
+        }
     }
 
     #[test]

@@ -13,7 +13,7 @@ use std::ops::Range;
 use self::cover::cover;
 use self::shade::{Shade, Slope};
 use super::Target;
-use super::color::{RGB, fill_row, multiply, over, pack};
+use super::color::{RGB, fill_row, image_row, multiply, over, pack};
 use super::texture::Texture;
 use crate::geometry::Point;
 use crate::graphics::batch::{Batches, Draw};
@@ -171,6 +171,13 @@ impl Brush<'_> {
                     for (under, texel) in pixels.iter_mut().zip(texels) {
                         *under = texel & RGB;
                     }
+                    continue;
+                }
+                // White, more or less opaque.
+                if let Shade::One(color) = shade
+                    && color == (color >> 24) * 0x0101_0101
+                {
+                    image_row(pixels, texels, color >> 24);
                     continue;
                 }
                 for ((under, &texel), x) in pixels.iter_mut().zip(texels).zip(row) {
