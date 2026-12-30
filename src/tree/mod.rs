@@ -41,6 +41,8 @@ new_key_type! {
 pub(crate) enum Invalidate {
     /// Only where on screen it appears, and how strongly.
     Placement,
+    /// Only how much of its children appears.
+    Clip,
     Paint,
     Layout,
 }
@@ -269,6 +271,10 @@ impl Tree {
         let animating = node.element.is_animating();
         match kind {
             Invalidate::Placement => {
+                self.mark_placement(id);
+                self.mark_bounds(self.nodes[id].parent);
+            }
+            Invalidate::Clip => {
                 self.mark_placement(id);
                 self.mark_bounds(Some(id));
             }
