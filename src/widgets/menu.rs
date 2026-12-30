@@ -14,7 +14,7 @@ use crate::views::{Container, IntoProp, Row, Scroll, Styled, Text, View, node_vi
 
 /// Space around the rows, enough to show which has the focus.
 const INSET: f32 = 6.0;
-const WIDTH: f32 = 200.0;
+const MIN_WIDTH: f32 = 120.0;
 
 /// A list of actions that opens beside the view it is written in: below it, or
 /// above where there is more room.
@@ -40,9 +40,8 @@ const WIDTH: f32 = 200.0;
 /// };
 /// ```
 ///
-/// With the keyboard the arrow keys move through it. It is 200 pixels wide
-/// unless `width` says otherwise. The properties that all views share apply to
-/// the list.
+/// With the keyboard the arrow keys move through it. It is as wide as its widest
+/// item. The properties that all views share apply to the list.
 pub struct Menu {
     layer: Layer,
     list: NodeId,
@@ -52,7 +51,7 @@ pub struct Menu {
 impl Default for Menu {
     fn default() -> Self {
         let close = signal(None::<Rc<dyn Fn()>>);
-        let list = list().width(WIDTH).node();
+        let list = list().min_width(MIN_WIDTH).node();
         describe_kind(list, Kind::Menu);
         let dismiss = move || {
             if let Some(close) = close.get_untracked() {

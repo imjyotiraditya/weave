@@ -86,7 +86,7 @@ fn arrow(cx: &mut PaintContext<'_>) {
     cx.line(&[at(-4.5, -2.0), at(0.0, 2.5), at(4.5, -2.0)], 1.5, color);
 }
 
-/// Opens the list, as wide as `field`.
+/// Opens the list, at least as wide as `field`.
 fn open_list<T: Copy + PartialEq + 'static>(
     field: NodeId,
     options: Signal<Vec<(T, String)>>,
@@ -95,7 +95,7 @@ fn open_list<T: Copy + PartialEq + 'static>(
 ) -> NodeId {
     let close = move || open.set(false);
     let width = with_tree(|t| t.nodes[field].size.width);
-    let list = menu::list().width(width).node();
+    let list = menu::list().min_width(width).node();
     let layer = popup(Rc::new(close), list);
     let now = selected.get_untracked();
     for (value, label) in options.get_untracked() {

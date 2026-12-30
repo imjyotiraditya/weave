@@ -151,7 +151,7 @@ fn an_open_menu() {
                             MenuItem("Copy", on_click: || {})
                             MenuItem("Paste", enabled: false)
                             Divider()
-                            MenuItem("Delete")
+                            MenuItem("Delete all the items")
                         }
                     }
                 }

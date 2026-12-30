@@ -208,9 +208,9 @@ fn a_menu_is_used_with_the_pointer() {
     for (top, first) in [(0.0, 40.0 + 10.0), (250.0, 250.0 - 4.0 - 144.0 + 6.0)] {
         let mut window = editing(top, open, chosen, asking);
         click(&mut window, 20.0, top + 20.0);
-        click(&mut window, 150.0, first + 22.0);
+        click(&mut window, 100.0, first + 22.0);
         assert_eq!((open.get(), chosen.get()), (true, 0), "it is disabled");
-        click(&mut window, 150.0, first + 44.0 + 22.0);
+        click(&mut window, 100.0, first + 44.0 + 22.0);
         assert_eq!((open.get(), chosen.get()), (false, 2));
         chosen.set(0);
         click(&mut window, 20.0, top + 20.0);

@@ -26,34 +26,41 @@ pub(crate) fn layout(tree: &mut Tree, viewport: Size, theme: &Theme) {
     measure(tree, root, Constraints::tight(viewport), theme);
     place(tree, root, Point::ZERO, false);
     for i in 0..tree.popups.len() {
-        place_popup(tree, tree.popups[i], viewport, theme);
+        place_popup(tree, i, viewport, theme);
     }
     tree.needs_layout = false;
 }
 
-/// Puts a popup below the view it belongs to, or above it where there is more
-/// room, and no higher than that room.
-fn place_popup(tree: &mut Tree, popup: Popup, viewport: Size, theme: &Theme) {
-    let Popup { content, beside } = popup;
+/// Lays out a popup as wide as its content, within the window. It goes below the
+/// view it belongs to, or above it where there is more room, and is no higher
+/// than that room.
+fn place_popup(tree: &mut Tree, index: usize, viewport: Size, theme: &Theme) {
+    let Popup {
+        content,
+        beside,
+        width,
+    } = tree.popups[index];
     let Some(anchor) = tree.area_of(beside) else {
         return;
     };
-    let node = &tree.nodes[content];
-    let wanted = match node.style.scroll {
-        true => node.content_size.height,
-        false => node.size.height,
+    let width = match width {
+        Some(width) if !tree.nodes[content].layout_dirty => width,
+        _ => {
+            let any = Constraints::loose(Size::new(f32::INFINITY, f32::INFINITY));
+            let width = measure(tree, content, any, theme).width.ceil();
+            tree.popups[index].width = Some(width);
+            width
+        }
     };
+    let width = width.min(viewport.width);
     let below = viewport.height - anchor.bottom() - 2.0 * POPUP_GAP;
     let above = anchor.y() - 2.0 * POPUP_GAP;
-    let down = wanted <= below || below >= above;
-    let height = wanted.min(if down { below } else { above }).max(0.0);
-    if height != node.size.height {
-        let room = Size::new(viewport.width, height);
-        measure(tree, content, Constraints::loose(room), theme);
-    }
-
-    let node = &mut tree.nodes[content];
-    let Size { width, height } = node.size;
+    let room = Constraints {
+        min: Size::new(width, 0.0),
+        max: Size::new(width, below.max(above).max(0.0)),
+    };
+    let height = measure(tree, content, room, theme).height;
+    let down = height <= below || below >= above;
     let y = match down {
         true => anchor.bottom() + POPUP_GAP,
         false => anchor.y() - POPUP_GAP - height,
@@ -67,14 +74,7 @@ fn place_popup(tree: &mut Tree, popup: Popup, viewport: Size, theme: &Theme) {
         false => left,
     };
     let x = x.min(viewport.width - width).max(0.0);
-    node.offset = Point::new(x.round(), y.round());
-    // The next layout starts from here. Such offsets count from the start of
-    // the window.
-    let start = match theme.right_to_left {
-        true => viewport.width - node.offset.x - width,
-        false => node.offset.x,
-    };
-    node.style.offset = Some(Point::new(start, node.offset.y));
+    tree.nodes[content].offset = Point::new(x.round(), y.round());
     tree.mark_bounds(Some(content));
     place(tree, content, Point::ZERO, false);
 }

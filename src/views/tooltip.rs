@@ -64,7 +64,7 @@ fn open(beside: NodeId, text: Signal<String>) {
     with_tree(|t| {
         if let Some(root) = t.root {
             t.append(root, content);
-            t.popups.push(Popup { content, beside });
+            t.popups.push(Popup::new(content, beside));
         }
     });
 }

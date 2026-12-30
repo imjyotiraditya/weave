@@ -59,6 +59,18 @@ pub(crate) struct OpenLayer {
 pub(crate) struct Popup {
     pub content: NodeId,
     pub beside: NodeId,
+    /// The width that the content takes by itself, once it was measured.
+    pub width: Option<f32>,
+}
+
+impl Popup {
+    pub fn new(content: NodeId, beside: NodeId) -> Self {
+        Self {
+            content,
+            beside,
+            width: None,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -390,7 +402,10 @@ impl Tree {
                 Some(c) if c.style.layout == Layout::Contents => {
                     self.flow_children(child, placed, out);
                 }
-                Some(c) if c.style.offset.is_some() == placed => out.push(child),
+                Some(c) if c.style.offset.is_some() != placed => {}
+                // Popups are placed once everything else is.
+                Some(_) if placed && self.popups.iter().any(|p| p.content == child) => {}
+                Some(_) => out.push(child),
                 _ => {}
             }
         }

@@ -67,8 +67,7 @@ fn open(dismiss: Rc<dyn Fn()>, content: Option<NodeId>) -> Layer {
     let before = with_tree(|t| {
         if let Some(content) = content {
             t.append(node, content);
-            let beside = place;
-            t.popups.push(Popup { content, beside });
+            t.popups.push(Popup::new(content, place));
         }
         let keys = content.unwrap_or(node);
         t.open_layer(OpenLayer {
