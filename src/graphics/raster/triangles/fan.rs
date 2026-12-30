@@ -2,6 +2,17 @@
 
 use super::Spot;
 
+/// The outline of two triangles that share a side, one after the other, and
+/// which corner of it is not one of `first`.
+pub fn join(first: [u16; 3], next: [u16; 3]) -> Option<([u16; 4], u16)> {
+    let [a, b, c] = first;
+    match next {
+        [p, q, d] if (p, q) == (a, c) => Some(([a, b, c, d], d)),
+        [p, q, d] if (p, q) == (b, c) => Some(([a, b, d, c], d)),
+        _ => None,
+    }
+}
+
 /// Collects the outline of the fan that starts with the triangle `first` and
 /// returns how many triangles of `rest` belong to it.
 pub fn collect(

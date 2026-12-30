@@ -223,8 +223,8 @@ mod tests {
     use crate::color::Color;
     use crate::geometry::{Corners, Point};
     use crate::graphics::batch::RoundBox;
-    use crate::graphics::mesh::{Fill, Mesh, Pixels};
-    use crate::graphics::shape::{Ring, add_box, add_masked_box, filled};
+    use crate::graphics::mesh::{Fill, Mesh, Pixels, Vertex};
+    use crate::graphics::shape::{Ring, add_box, add_masked_box, add_polygon, filled};
     use crate::text::{reset_atlas, round_corner, take_upload};
 
     const SIZE: u32 = 32;
@@ -295,6 +295,54 @@ mod tests {
             assert_eq!(is_convex(&outline), convex);
             assert_eq!(draw_plain(&fan), draw_plain(&apart));
         }
+    }
+
+    #[test]
+    fn a_smooth_edge_looks_like_its_triangles_in_any_clip() {
+        let corners = [(4.2, 3.1), (27.8, 6.4), (24.3, 28.9), (7.7, 22.2)];
+        let mut mesh = Mesh::default();
+        let corner = |i: usize| Vertex {
+            pos: Point::new(corners[i].0, corners[i].1),
+            uv: [1; 2],
+            color: Color::rgba(250, 160 + 20 * i as u8, 90, 230).into(),
+        };
+        add_polygon(&mut mesh, corners.len(), corner, 1.0);
+        let pixels = draw_plain(&mesh);
+
+        // In this order no two triangles that share a side follow each other.
+        let (triangles, _) = mesh.indices.as_chunks::<3>();
+        let every_other = |from: usize| triangles.iter().skip(from).step_by(2);
+        let mut apart = mesh.clone();
+        apart.indices = every_other(0)
+            .chain(every_other(1))
+            .flatten()
+            .copied()
+            .collect();
+        for (a, b) in pixels.iter().zip(draw_plain(&apart)) {
+            let (a, b) = (a.to_be_bytes(), b.to_be_bytes());
+            let near = a.iter().zip(&b).all(|(a, b)| a.abs_diff(*b) <= 3);
+            assert!(near, "{a:?} is not {b:?}");
+        }
+
+        let mut batches = Batches::default();
+        batches.clear(WINDOW);
+        for i in 0..SIZE * SIZE / 4 {
+            let at = |i: u32| (2 * i) as f32;
+            let part = Rect::new(at(i % (SIZE / 2)), at(i / (SIZE / 2)), 2.0, 2.0);
+            batches.push(part, &mesh, Point::ZERO, 1.0);
+        }
+        let mut raster = Raster::default();
+        let (at, size) = (None, [2, 2]);
+        let white = Pixels::Mask(vec![255; 4]);
+        raster.set_texture(
+            mesh.texture,
+            &Upload {
+                at,
+                size,
+                pixels: white,
+            },
+        );
+        assert_eq!(draw_batches(&mut raster, &batches), pixels);
     }
 
     #[test]

@@ -68,13 +68,36 @@ impl Triangles {
         while let Some((first, rest)) = triangles.split_first() {
             triangles = rest;
             let spots = first.each_ref().map(place);
+            let corners = first.map(|i| vertices[usize::from(i)]);
+            // Smooth edges are strips of two triangles. What belongs together
+            // depends on the mesh alone, for the same pixels in any clip.
+            if let Some((next, after)) = rest.split_first()
+                && has_shades(&corners)
+                && let Some((around, fourth)) = fan::join(*first, *next)
+            {
+                triangles = after;
+                let outline = around.each_ref().map(place);
+                if brush.is_outside(&outline) {
+                    continue;
+                }
+                let fourth = (vertices[usize::from(fourth)], place(&fourth));
+                if is_even(&corners, &spots, fourth) && is_convex(&outline) {
+                    brush.blend(&corners, &spots, &outline, target);
+                    continue;
+                }
+                for triangle in [first, next] {
+                    let corners = triangle.map(|i| vertices[usize::from(i)]);
+                    let spots = triangle.each_ref().map(place);
+                    brush.blend(&corners, &spots, &spots, target);
+                }
+                continue;
+            }
             // Most are, where a large mesh changed in a few places.
             if brush.is_outside(&spots) {
                 continue;
             }
-            let corners = first.map(|i| vertices[usize::from(i)]);
             let Some(color) = brush.solid(&corners) else {
-                brush.blend(&corners, &spots, target);
+                brush.blend(&corners, &spots, &spots, target);
                 continue;
             };
             // Convex shapes come as a fan of triangles, often very thin ones.
@@ -112,6 +135,29 @@ fn area([a, b, c]: [Spot; 3]) -> i64 {
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 }
 
+fn has_shades([a, b, c]: &[Vertex; 3]) -> bool {
+    a.color != b.color || b.color != c.color
+}
+
+/// Whether the colours of a triangle without a texture go on evenly to a fourth
+/// vertex.
+fn is_even(corners: &[Vertex; 3], spots: &[Spot; 3], (vertex, at): (Vertex, Spot)) -> bool {
+    /// Levels of 255 that nobody sees, as positions are rounded.
+    const UNSEEN: f32 = 2.0;
+    let [a, b, c] = corners;
+    let whole = area(*spots);
+    if whole == 0 || corners.iter().any(|corner| corner.uv != vertex.uv) {
+        return false;
+    }
+    let [p, q, r] = *spots;
+    let to_b = area([p, at, r]) as f32 / whole as f32;
+    let to_c = area([p, q, at]) as f32 / whole as f32;
+    (0..4).all(|i| {
+        let [a, b, c, d] = [a, b, c, &vertex].map(|v| f32::from(v.color.0[i]));
+        (a + (b - a) * to_b + (c - a) * to_c - d).abs() <= UNSEEN
+    })
+}
+
 /// What the triangles of one call are drawn with.
 struct Brush<'a> {
     texture: &'a Texture,
@@ -120,8 +166,8 @@ struct Brush<'a> {
 }
 
 impl Brush<'_> {
-    /// Whether a triangle is on the outer side of one side of the clip.
-    fn is_outside(&self, spots: &[Spot; 3]) -> bool {
+    /// Whether a shape is on the outer side of one side of the clip.
+    fn is_outside(&self, spots: &[Spot]) -> bool {
         let [left, top, right, bottom] = self.clip.map(|side| side << POINT);
         let all = |is_out: &dyn Fn(&Spot) -> bool| spots.iter().all(is_out);
         all(&|s| s[1] <= top)
@@ -139,9 +185,8 @@ impl Brush<'_> {
 
     /// The colour of a triangle that has only one.
     fn solid(&self, corners: &[Vertex; 3]) -> Option<u32> {
-        let [a, b, c] = corners;
         let texel = self.texel(corners)?;
-        (a.color == b.color && b.color == c.color).then(|| multiply(pack(a.color), texel))
+        (!has_shades(corners)).then(|| multiply(pack(corners[0].color), texel))
     }
 
     /// Fills a convex shape with one colour.
@@ -153,13 +198,20 @@ impl Brush<'_> {
         }
     }
 
-    /// Draws a triangle whose colour differs from pixel to pixel.
-    fn blend(&mut self, corners: &[Vertex; 3], spots: &[Spot; 3], target: &mut Target<'_>) {
+    /// Draws a convex shape whose colour differs from pixel to pixel, as it
+    /// does in the triangle with these `corners` at `spots`.
+    fn blend(
+        &mut self,
+        corners: &[Vertex; 3],
+        spots: &[Spot; 3],
+        outline: &[Spot],
+        target: &mut Target<'_>,
+    ) {
         if area(*spots) == 0 {
             return;
         }
         let texel = self.texel(corners);
-        let rows = cover(spots, self.clip, self.rows);
+        let rows = cover(outline, self.clip, self.rows);
         if rows.len() == 0 {
             return;
         }
