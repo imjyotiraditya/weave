@@ -218,10 +218,11 @@ impl Raster {
 
 #[cfg(test)]
 mod tests {
+    use super::boxes::draw_any_box;
     use super::triangles::{is_convex, spot};
     use super::*;
     use crate::color::Color;
-    use crate::geometry::Point;
+    use crate::geometry::{Corners, Point};
     use crate::graphics::batch::RoundBox;
     use crate::graphics::mesh::{Fill, Mesh, Pixels};
     use crate::graphics::shape::{Ring, add_box, add_masked_box, filled};
@@ -344,6 +345,47 @@ mod tests {
                 assert!(red(a).abs_diff(red(b)) <= most, "{rect:?}, {radius}");
             }
             reset_atlas();
+        }
+    }
+
+    #[test]
+    fn remembered_corners_change_nothing() {
+        let color = Color::rgba(255, 128, 64, 200);
+        let mut raster = Raster::default();
+        for i in 0..4000_i32 {
+            // Any size and place, by quarters and thirds of a pixel.
+            let part = |step: i32, of: i32| (i * step % of) as f32;
+            let rect = Rect::new(
+                part(7, 60) / 4.0 - 4.0,
+                part(11, 45) / 3.0 - 3.0,
+                part(13, 90) / 4.0 + 0.25,
+                part(17, 70) / 3.0 + 0.25,
+            );
+            let most = rect.width().min(rect.height()) / 2.0;
+            let radius = |step: i32| most * part(step, 5) / 4.0;
+            let shape = RoundBox {
+                rect,
+                corners: Corners {
+                    top_start: radius(1),
+                    top_end: radius(2),
+                    bottom_end: radius(3),
+                    bottom_start: radius(5),
+                },
+                color: color.into(),
+            };
+            let mut batches = Batches::default();
+            batches.clear(WINDOW);
+            batches.push_box(WINDOW, &shape, Point::ZERO, 1.0);
+            let pixels = draw_batches(&mut raster, &batches);
+            let mut expected = vec![0; (SIZE * SIZE) as usize];
+            let mut target = Target::new(&mut expected, [SIZE; 2], 1.0);
+            draw_any_box(&shape, &rect, target.clip(WINDOW), &mut target);
+            for (at, (a, b)) in pixels.iter().zip(&expected).enumerate() {
+                let (a, b) = (a.to_be_bytes(), b.to_be_bytes());
+                let near = a.iter().zip(&b).all(|(a, b)| a.abs_diff(*b) <= 2);
+                let (x, y) = (at as u32 % SIZE, at as u32 / SIZE);
+                assert!(near, "{a:?} is not {b:?} at {x}, {y} of {shape:?}");
+            }
         }
     }
 

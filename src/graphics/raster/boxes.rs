@@ -7,73 +7,120 @@ use super::color::{blend, fill_row, over, pack};
 use crate::geometry::Rect;
 use crate::graphics::batch::RoundBox;
 
-/// Radii whose corners are remembered. A radius that is animated goes through
-/// many.
+/// Corners remembered. One that is animated goes through many.
 const MAX_CORNERS: usize = 32;
 /// The largest radius remembered, to bound the memory.
 const MAX_RADIUS: f32 = 64.0;
-/// Past this every `f32` is a whole number, even if the edge was not.
+/// Past this an `f32` has no fractions, even if the edge had one.
 const MAX_EDGE: f32 = 8_388_608.0;
 
-/// The corners of boxes that start and end at whole pixels, as most do. They look
-/// the same in each, so they are computed once for each radius.
+/// The corners of boxes. Many boxes have the same ones, so they are computed
+/// once.
 #[derive(Default)]
 pub struct CornerCache(Vec<Corner>);
 
-/// A corner, seen from the outermost row and column of its box.
-struct Corner {
+/// What a corner looks like depends on nothing else.
+#[derive(Clone, Copy, PartialEq)]
+struct CornerShape {
     radius: f32,
+    /// How much of the outermost column and row is outside of the box.
+    outside: [f32; 2],
+}
+
+/// A corner, seen from the outermost column and row of its box.
+struct Corner {
+    shape: CornerShape,
     rows: Vec<CornerRow>,
+    /// Any row between this corner and the one on the same side.
+    straight: CornerRow,
+    shares: Vec<u32>,
 }
 
 struct CornerRow {
     /// Pixels outside of the box.
     skip: i64,
-    /// How much of the pixels after those is inside, up to 256. All others are.
-    shares: Vec<u32>,
+    /// How much of the pixels after those is inside, up to 256.
+    shares: Range<usize>,
+    /// How much of all others is.
+    solid: u32,
+}
+
+impl CornerShape {
+    /// Where the circle has its middle, by column and row.
+    fn center(&self) -> [f32; 2] {
+        self.outside.map(|outside| outside + self.radius)
+    }
+
+    /// The number of columns and rows the corner reaches into. Those past the
+    /// middle of the circle belong to the opposite corner.
+    fn depth(&self) -> [i64; 2] {
+        let [across, down] = self.center();
+        let depth = |center: f32, outside: f32| (center - 0.5).max(outside).ceil() as i64;
+        [depth(across, self.outside[0]), depth(down, self.outside[1])]
+    }
 }
 
 impl Corner {
-    fn new(radius: f32) -> Self {
-        let depth = radius.ceil();
-        let rect = Rect::new(0.0, 0.0, 2.0 * depth, 2.0 * depth);
+    fn new(shape: CornerShape) -> Self {
+        let [left, top] = shape.outside;
+        let [columns, rows] = shape.depth();
+        // Large enough to have no other edges near.
+        let far = 2.0 * (shape.radius + 2.0);
+        let rect = Rect::new(left, top, far, far);
         let side = Side {
-            at: 0.0,
+            at: left,
             inwards: 1.0,
-            above: radius,
+            above: shape.radius,
             below: 0.0,
         };
-        let row = |y: i64| {
-            let row = side.on_row(y as f32 + 0.5, &rect);
-            let skip = row.first.max(0.0) as i64;
-            // The pixels past the middle of a circle belong to its other side.
-            let shares = skip..row.solid.min(radius - 0.5).ceil() as i64;
+        let mut shares = Vec::new();
+        let mut row_at = |middle: f32| {
+            let tall = overlap(middle, rect.y(), rect.bottom());
+            let row = side.on_row(middle, &rect);
+            let first = row.first.max(0.0) as i64;
+            let start = shares.len();
+            shares.extend((first..(row.solid.ceil() as i64).min(columns)).map(|x| {
+                let middle = x as f32 + 0.5;
+                let share = tall * overlap(middle, rect.x(), rect.right());
+                to_256(share.min(row.share(middle)))
+            }));
             CornerRow {
-                skip,
-                shares: shares.map(|x| to_256(row.share(x as f32 + 0.5))).collect(),
+                skip: first,
+                shares: start..shares.len(),
+                solid: to_256(tall),
             }
         };
         Self {
-            radius,
-            rows: (0..depth as i64).map(row).collect(),
+            shape,
+            rows: (0..rows).map(|y| row_at(y as f32 + 0.5)).collect(),
+            straight: row_at(top + shape.radius + 1.0),
+            shares,
         }
+    }
+
+    /// The row this far from the outermost one, if the corner reaches it.
+    fn row(&self, distance: i64) -> Option<&CornerRow> {
+        self.rows.get(distance as usize)
+    }
+
+    fn shares_in(&self, row: &CornerRow) -> &[u32] {
+        &self.shares[row.shares.clone()]
     }
 }
 
 impl CornerCache {
-    /// The rows of the corners with these radii.
-    fn find(&mut self, radii: [f32; 4]) -> [&Vec<CornerRow>; 4] {
-        if self.0.len() + radii.len() > MAX_CORNERS {
+    fn find(&mut self, shapes: [CornerShape; 4]) -> [&Corner; 4] {
+        if self.0.len() + shapes.len() > MAX_CORNERS {
             self.0.clear();
         }
-        let found = radii.map(|radius| {
-            let known = self.0.iter().position(|corner| corner.radius == radius);
+        let found = shapes.map(|shape| {
+            let known = self.0.iter().position(|corner| corner.shape == shape);
             known.unwrap_or_else(|| {
-                self.0.push(Corner::new(radius));
+                self.0.push(Corner::new(shape));
                 self.0.len() - 1
             })
         });
-        found.map(|at| &self.0[at].rows)
+        found.map(|at| &self.0[at])
     }
 }
 
@@ -82,80 +129,117 @@ impl CornerCache {
 pub fn draw_box(shape: &RoundBox, clip: Rect, corners: &mut CornerCache, target: &mut Target<'_>) {
     let clip = target.clip(clip);
     let rect = shape.rect.scale(target.scale);
-    let edges = [rect.x(), rect.y(), rect.right(), rect.bottom()];
+    let [x0, y0] = [rect.x(), rect.y()].map(f32::floor);
+    let [x1, y1] = [rect.right(), rect.bottom()].map(f32::ceil);
     let c = shape.corners.map(|radius| radius * target.scale);
-    let radii = [c.top_start, c.bottom_start, c.top_end, c.bottom_end];
-    let is_whole = |edge: &f32| edge.fract() == 0.0 && edge.abs() < MAX_EDGE;
-    if edges.iter().all(is_whole) && radii.iter().all(|&radius| radius <= MAX_RADIUS) {
-        let corners = corners.find(radii);
-        draw_whole_box(shape, edges.map(|edge| edge as i64), clip, corners, target);
+    let (start, end) = (rect.x() - x0, x1 - rect.right());
+    let (above, below) = (rect.y() - y0, y1 - rect.bottom());
+    let shapes = [
+        (c.top_start, [start, above]),
+        (c.bottom_start, [start, below]),
+        (c.top_end, [end, above]),
+        (c.bottom_end, [end, below]),
+    ]
+    .map(|(radius, outside)| CornerShape { radius, outside });
+    let edges = [x0, y0, x1, y1];
+    // Smaller boxes have pixels that two opposite edges go through.
+    let is_apart = |corner: &CornerShape| {
+        let [across, down] = corner.center();
+        corner.radius <= MAX_RADIUS && across <= x1 - x0 - 1.0 && down <= y1 - y0 - 1.0
+    };
+    if edges.iter().all(|edge| edge.abs() < MAX_EDGE) && shapes.iter().all(is_apart) {
+        let corners = corners.find(shapes);
+        draw_with_corners(shape, edges.map(|edge| edge as i64), clip, corners, target);
     } else {
         draw_any_box(shape, &rect, clip, target);
     }
 }
 
-/// Fills a box between whole pixels.
-fn draw_whole_box(
+/// Fills a box that covers these pixels, at least in part.
+fn draw_with_corners(
     shape: &RoundBox,
     [x0, y0, x1, y1]: [i64; 4],
     [left, top, right, bottom]: [i64; 4],
-    [top_start, bottom_start, top_end, bottom_end]: [&Vec<CornerRow>; 4],
+    [top_start, bottom_start, top_end, bottom_end]: [&Corner; 4],
     target: &mut Target<'_>,
 ) {
     let color = pack(shape.color);
-    let above = y0 + top_start.len().max(top_end.len()) as i64;
-    let below = y1 - bottom_start.len().max(bottom_end.len()) as i64;
     let columns = x0.max(left)..x1.min(right);
-    if columns.is_empty() {
+    let rows = y0.max(top)..y1.min(bottom);
+    if columns.is_empty() || rows.is_empty() {
         return;
     }
-    for y in y0.max(top)..y1.min(bottom) {
+    // Places in a row of `columns`.
+    let place = |x: i64| (x.clamp(columns.start, columns.end) - columns.start) as usize;
+    let places = |range: Range<i64>| place(range.start)..place(range.end.max(range.start));
+    let faded = |share: u32| blend(0, color, share);
+    let draw_pixel = |pixels: &mut [u32], x: i64, color: u32| {
+        if columns.contains(&x) {
+            let under = &mut pixels[(x - columns.start) as usize];
+            *under = over(*under, color);
+        }
+    };
+
+    // Between the corners all rows are the same: one colour, and less of it
+    // where an edge goes through the first or the last pixel.
+    let above = top_start.rows.len().max(top_end.rows.len()) as i64;
+    let below = bottom_start.rows.len().max(bottom_end.rows.len()) as i64;
+    let first = (y0 + above).clamp(rows.start, rows.end);
+    let between = first..(y1 - below).clamp(first, rows.end);
+    let edge = |corner: &Corner| {
+        let share = corner.shares_in(&corner.straight).first();
+        share.map(|&share| faded(share))
+    };
+    let (start_edge, end_edge) = (edge(top_start), edge(top_end));
+    let inside = x0 + i64::from(start_edge.is_some())..x1 - i64::from(end_edge.is_some());
+    let inside = places(inside);
+    for y in between.clone() {
         let pixels = target.row(y, &columns);
-        if (above..below).contains(&y) {
-            fill_row(pixels, color);
-            continue;
+        fill_row(&mut pixels[inside.clone()], color);
+        if let Some(color) = start_edge {
+            draw_pixel(pixels, x0, color);
         }
-        let from_edges = [y - y0, y1 - 1 - y];
-        let mut soften = |x: i64, share: u32| {
-            if columns.contains(&x) {
-                let under = &mut pixels[(x - columns.start) as usize];
-                *under = over(*under, blend(0, color, share));
-            }
-        };
-        let (mut first, mut last) = (x0, x1);
-        if let Some(row) = corner_row([top_start, bottom_start], from_edges) {
-            first += row.skip;
-            for &share in &row.shares {
-                soften(first, share);
-                first += 1;
-            }
+        if let Some(color) = end_edge {
+            draw_pixel(pixels, x1 - 1, color);
         }
-        if let Some(row) = corner_row([top_end, bottom_end], from_edges) {
-            last -= row.skip;
-            for &share in &row.shares {
-                last -= 1;
-                soften(last, share);
-            }
+    }
+
+    for y in (rows.start..between.start).chain(between.end..rows.end) {
+        let pixels = target.row(y, &columns);
+        let (start, start_shares) = side_in_row(top_start, bottom_start, y - y0, y1 - 1 - y);
+        let (end, end_shares) = side_in_row(top_end, bottom_end, y - y0, y1 - 1 - y);
+        let mut first = x0 + start.skip;
+        for &share in start_shares {
+            draw_pixel(pixels, first, faded(share));
+            first += 1;
         }
-        let solid = first.max(columns.start)..last.min(columns.end);
-        if !solid.is_empty() {
-            let at = |x: i64| (x - columns.start) as usize;
-            fill_row(&mut pixels[at(solid.start)..at(solid.end)], color);
+        let mut last = x1 - end.skip;
+        for &share in end_shares {
+            last -= 1;
+            draw_pixel(pixels, last, faded(share));
         }
+        fill_row(&mut pixels[places(first..last)], faded(start.solid));
     }
 }
 
-/// The row of the top or the bottom corner this far from both edges; none
-/// between the corners.
-fn corner_row(
-    [above, below]: [&Vec<CornerRow>; 2],
-    [from_top, from_bottom]: [i64; 2],
-) -> Option<&CornerRow> {
-    let row = above.get(from_top as usize);
-    row.or_else(|| below.get(from_bottom as usize))
+/// One side of a box in a row this far from its top and its bottom, and the
+/// shares of its pixels.
+fn side_in_row<'a>(
+    above: &'a Corner,
+    below: &'a Corner,
+    from_top: i64,
+    from_bottom: i64,
+) -> (&'a CornerRow, &'a [u32]) {
+    let (corner, row) = match (above.row(from_top), below.row(from_bottom)) {
+        (Some(row), _) => (above, row),
+        (None, Some(row)) => (below, row),
+        (None, None) => (above, &above.straight),
+    };
+    (row, corner.shares_in(row))
 }
 
-fn draw_any_box(
+/// Fills a box of any size, computing each row anew.
+pub fn draw_any_box(
     shape: &RoundBox,
     rect: &Rect,
     [left, top, right, bottom]: [i64; 4],
