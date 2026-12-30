@@ -456,6 +456,24 @@ mod tests {
     }
 
     #[test]
+    fn thin_triangles_across_the_corner_of_the_window_are_drawn() {
+        let mut state = 1_u32;
+        let mut place = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            SIZE as f32 - 8.0 + (state >> 8) as f32 % 160.0 / 10.0
+        };
+        for _ in 0..2000 {
+            let mut mesh = Mesh::default();
+            let at = Point::new(place(), place());
+            mesh.vertex(at, VEIL);
+            mesh.vertex(at + Point::new(0.3, 0.0), VEIL);
+            mesh.vertex(Point::new(place(), place()), VEIL);
+            mesh.triangle([0, 1, 2]);
+            draw_plain(&mesh);
+        }
+    }
+
+    #[test]
     fn a_texture_at_its_own_size_is_copied() {
         let image = (0..48).step_by(3).map(|i| Color::rgb(i, i + 1, i + 2));
         let mut mesh = Mesh::default();

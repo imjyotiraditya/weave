@@ -192,7 +192,8 @@ impl Brush<'_> {
     /// Fills a convex shape with one colour.
     fn fill(&mut self, outline: &[Spot], color: u32, target: &mut Target<'_>) {
         if color != 0 {
-            for (y, row) in cover(outline, self.clip, self.rows) {
+            let rows = cover(outline, self.clip, self.rows);
+            for (y, row) in rows.filter(|(_, row)| !row.is_empty()) {
                 fill_row(target.row(y, &row), color);
             }
         }
