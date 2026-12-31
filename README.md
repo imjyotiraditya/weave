@@ -248,7 +248,8 @@ cargo clippy --workspace --all-targets --all-features
 cargo test --workspace --all-features
 ```
 
-A change to how something is drawn comes with a test that fails without it.
+`outline_redraws` outlines what every frame draws again, which shows a view that
+is drawn too often. A change to how something is drawn comes with a test that fails without it.
 
 ## Licence
 
