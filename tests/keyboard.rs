@@ -1,8 +1,8 @@
 //! Moving the focus and using an interface with the keyboard.
 
-use whiplash::prelude::*;
-use whiplash::testing::TestWindow;
-use whiplash::{Key, Modifiers, NamedKey};
+use ruthless::prelude::*;
+use ruthless::testing::TestWindow;
+use ruthless::{Key, Modifiers, NamedKey};
 
 const NONE: Modifiers = Modifiers::empty();
 const TAB: Key = Key::Named(NamedKey::Tab);
@@ -53,7 +53,7 @@ fn tab_goes_through_what_can_be_clicked() {
 fn keys_go_from_the_focused_view_outwards() {
     let (level, seen) = (signal(0.5_f32), signal(0));
     let mut window = window(move || {
-        let outer = move |event: &whiplash::KeyEvent| {
+        let outer = move |event: &ruthless::KeyEvent| {
             seen.update(|n| *n += i32::from(event.pressed));
             false
         };

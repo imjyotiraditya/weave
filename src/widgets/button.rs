@@ -43,7 +43,7 @@ impl IntoProp<ButtonKind> for ButtonKind {
 /// A button with a text label.
 ///
 /// ```
-/// # use whiplash::prelude::*;
+/// # use ruthless::prelude::*;
 /// # let saved = signal(false);
 /// view! {
 ///     Row(gap: 8) {

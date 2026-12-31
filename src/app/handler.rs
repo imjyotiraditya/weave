@@ -65,7 +65,7 @@ pub struct Handler {
 
 impl Handler {
     pub fn new(app: App, root: Root) -> Self {
-        let screenshot_frame = std::env::var("WHIPLASH_SCREENSHOT_FRAME").ok();
+        let screenshot_frame = std::env::var("RUTHLESS_SCREENSHOT_FRAME").ok();
         Self {
             app,
             root: Some(root),
@@ -80,8 +80,8 @@ impl Handler {
             next_frame: None,
             wants_frame: false,
             asked: false,
-            debug_damage: std::env::var_os("WHIPLASH_DEBUG_DAMAGE").is_some(),
-            screenshot: std::env::var_os("WHIPLASH_SCREENSHOT").map(PathBuf::from),
+            debug_damage: std::env::var_os("RUTHLESS_DEBUG_DAMAGE").is_some(),
+            screenshot: std::env::var_os("RUTHLESS_SCREENSHOT").map(PathBuf::from),
             screenshot_frame: screenshot_frame.and_then(|v| v.parse().ok()).unwrap_or(1),
             frames: 0,
             error: None,
@@ -207,7 +207,7 @@ fn log_frame(damage: Option<&Region>, times: [Instant; 3]) {
         .iter()
         .map(|r| format!("{}x{} at {},{}", r.width(), r.height(), r.x(), r.y()));
     eprintln!(
-        "whiplash: update {:?}, draw {:?}, present {:?} for [{}]",
+        "ruthless: update {:?}, draw {:?}, present {:?} for [{}]",
         updated - start,
         drawn - updated,
         drawn.elapsed(),

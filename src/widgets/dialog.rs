@@ -23,7 +23,7 @@ const SHADE: f32 = 0.4;
 /// Show it with `if`. It can be written anywhere and takes up no space there:
 ///
 /// ```
-/// # use whiplash::prelude::*;
+/// # use ruthless::prelude::*;
 /// # let items = signal(vec![1, 2]);
 /// let asking = signal(false);
 /// view! {

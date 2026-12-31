@@ -23,7 +23,7 @@ const MIN_WIDTH: f32 = 120.0;
 /// beside it, by running `on_close`:
 ///
 /// ```
-/// # use whiplash::prelude::*;
+/// # use ruthless::prelude::*;
 /// # let items = signal(vec![1, 2]);
 /// let open = signal(false);
 /// view! {

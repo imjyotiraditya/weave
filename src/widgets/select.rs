@@ -17,7 +17,7 @@ use crate::widgets::menu;
 /// bound to a signal holding the selected value and fills the width it is given.
 ///
 /// ```
-/// # use whiplash::prelude::*;
+/// # use ruthless::prelude::*;
 /// let output = signal(1);
 /// view! { Select(output, options: [(1, "Speakers"), (2, "Headphones")]) };
 /// ```

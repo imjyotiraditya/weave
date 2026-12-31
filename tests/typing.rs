@@ -3,9 +3,9 @@
 mod common;
 
 use common::load_font;
-use whiplash::prelude::*;
-use whiplash::testing::TestWindow;
-use whiplash::{Key, Modifiers, NamedKey};
+use ruthless::prelude::*;
+use ruthless::testing::TestWindow;
+use ruthless::{Key, Modifiers, NamedKey};
 
 const NONE: Modifiers = Modifiers::empty();
 const CTRL: Modifiers = Modifiers::CONTROL;

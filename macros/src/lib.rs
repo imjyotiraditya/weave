@@ -1,4 +1,4 @@
-//! The macros of [whiplash](https://docs.rs/whiplash), which documents them.
+//! The macros of [ruthless](https://docs.rs/ruthless), which documents them.
 
 mod component;
 mod text;

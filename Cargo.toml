@@ -2,13 +2,13 @@
 members = ["macros"]
 
 [package]
-name = "whiplash"
+name = "ruthless"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
 description = "A small declarative GUI toolkit for desktops and embedded Linux"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/imjyotiraditya/whiplash"
+repository = "https://github.com/imjyotiraditya/ruthless"
 readme = "README.md"
 keywords = ["gui", "ui", "reactive", "declarative", "widgets"]
 categories = ["gui", "embedded"]
@@ -35,7 +35,7 @@ unicode-bidi = { version = "0.3.18", default-features = false, features = ["hard
 unicode-linebreak = "0.1.5"
 unicode-segmentation = "1.13"
 web-time = "1.1"
-whiplash-macros = { version = "0.1.0", path = "macros" }
+ruthless-macros = { version = "0.1.0", path = "macros" }
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 zeno = "0.3.3"
 
@@ -54,7 +54,7 @@ wayland-protocols = { version = "0.32.8", optional = true, features = ["client",
 
 [features]
 default = ["clipboard", "jpeg", "opengl", "svg", "webp", "wayland", "window-frame", "x11"]
-# What draws the window, at least one of them; see `whiplash::Renderer`.
+# What draws the window, at least one of them; see `ruthless::Renderer`.
 opengl = ["dep:bytemuck", "dep:glow", "dep:glutin", "dep:glutin-winit", "dep:raw-window-handle", "dep:wasm-bindgen", "dep:web-sys"]
 software = ["dep:softbuffer"]
 # Window systems on Linux; a device image usually needs only one.
@@ -70,7 +70,7 @@ clipboard = ["dep:copypasta"]
 jpeg = ["image/jpeg"]
 svg = ["dep:resvg"]
 webp = ["image/webp"]
-# Runs an interface without a window or a GPU; see `whiplash::testing`.
+# Runs an interface without a window or a GPU; see `ruthless::testing`.
 testing = []
 
 [dev-dependencies]

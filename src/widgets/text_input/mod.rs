@@ -40,7 +40,7 @@ const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 /// unless given more.
 ///
 /// ```
-/// # use whiplash::prelude::*;
+/// # use ruthless::prelude::*;
 /// let (network, password) = (signal(String::new()), signal(String::new()));
 /// let connect = move || println!("{}", network.get_untracked());
 /// view! {

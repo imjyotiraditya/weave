@@ -1,6 +1,6 @@
 //! Compares what is drawn with pictures that were checked by eye.
 //!
-//! `WHIPLASH_UPDATE_PICTURES=1 cargo test --all-features --test pictures` replaces
+//! `RUTHLESS_UPDATE_PICTURES=1 cargo test --all-features --test pictures` replaces
 //! them.
 
 mod common;
@@ -9,9 +9,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use common::load_font;
-use whiplash::prelude::*;
-use whiplash::testing::TestWindow;
-use whiplash::{Key, Modifiers, NamedKey};
+use ruthless::prelude::*;
+use ruthless::testing::TestWindow;
+use ruthless::{Key, Modifiers, NamedKey};
 
 fn check(name: &str, [width, height]: [u32; 2], mut window: TestWindow) {
     window.frame(0.0);
@@ -19,7 +19,7 @@ fn check(name: &str, [width, height]: [u32; 2], mut window: TestWindow) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/pictures")
         .join(name);
-    if std::env::var_os("WHIPLASH_UPDATE_PICTURES").is_some() {
+    if std::env::var_os("RUTHLESS_UPDATE_PICTURES").is_some() {
         image::save_buffer(&path, &pixels, width, height, image::ColorType::Rgba8)
             .expect("the picture can be written");
         return;

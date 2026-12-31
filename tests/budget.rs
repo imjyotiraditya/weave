@@ -6,8 +6,8 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use common::{load_font, number};
-use whiplash::prelude::*;
-use whiplash::testing::{FrameCost, TestWindow};
+use ruthless::prelude::*;
+use ruthless::testing::{FrameCost, TestWindow};
 
 struct Counting;
 

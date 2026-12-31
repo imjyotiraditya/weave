@@ -1,4 +1,4 @@
-//! Whiplash's design system: colours, type scale and per-widget metrics.
+//! Ruthless's design system: colours, type scale and per-widget metrics.
 //!
 //! The system is deliberately small. An interface is mostly neutral: a warm
 //! near-black ink on light grounds (or the reverse), hairlines drawn in a

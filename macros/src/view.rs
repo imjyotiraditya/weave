@@ -1,4 +1,4 @@
-//! The `view!` macro. Its syntax is documented where whiplash exports it.
+//! The `view!` macro. Its syntax is documented where ruthless exports it.
 
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::{ToTokens, quote, quote_spanned};
@@ -235,7 +235,7 @@ impl Views {
         let views = self.one_view();
         quote! {{
             #[allow(unused_imports)]
-            use ::whiplash::{Container as _, Styled as _};
+            use ::ruthless::{Container as _, Styled as _};
             #views
         }}
     }
@@ -250,7 +250,7 @@ impl Views {
     }
 
     fn fragment(&self) -> TokenStream {
-        self.add_to(quote!(::whiplash::Fragment::default()), Span::call_site())
+        self.add_to(quote!(::ruthless::Fragment::default()), Span::call_site())
     }
 
     /// `span` is what errors point at if the parent takes no children.
@@ -261,7 +261,7 @@ impl Views {
             Item::Let(statement) => statement.into_token_stream(),
             _ => {
                 let child = item.expand();
-                let add = quote_spanned!(span=> ::whiplash::Container::child);
+                let add = quote_spanned!(span=> ::ruthless::Container::child);
                 quote!(let #name = #add(#name, #child);)
             }
         });
@@ -282,7 +282,7 @@ impl Item {
             Self::If(choice) => choice.expand(),
             Self::For(For { item, items, body }) => {
                 let body = body.one_view();
-                quote!(::whiplash::For::new(move || #items, move |#item| #body))
+                quote!(::ruthless::For::new(move || #items, move |#item| #body))
             }
             Self::Match(Match { value, arms }) => {
                 let arms = arms.iter().map(|arm| {
@@ -307,7 +307,7 @@ impl Item {
 fn one_of(value: &Expr, arms: TokenStream) -> TokenStream {
     let name = Ident::new("value", Span::mixed_site());
     quote! {
-        ::whiplash::For::new(
+        ::ruthless::For::new(
             move || ::core::iter::once(#value),
             move |#name| match #name { #arms },
         )
@@ -320,7 +320,7 @@ impl If {
             let then = self.then.fragment();
             let otherwise = match &self.otherwise {
                 Some(views) => views.fragment(),
-                None => quote!(::whiplash::Fragment::default()),
+                None => quote!(::ruthless::Fragment::default()),
             };
             return one_of(expr, quote!(#pat => #then, _ => #otherwise,));
         }
@@ -331,9 +331,9 @@ impl If {
                 let views = views.one_view();
                 quote!(move || #views)
             }
-            None => quote!(::whiplash::Fragment::default),
+            None => quote!(::ruthless::Fragment::default),
         };
-        quote!(::whiplash::Show::new(move || #condition, move || #then, #otherwise))
+        quote!(::ruthless::Show::new(move || #condition, move || #then, #otherwise))
     }
 }
 

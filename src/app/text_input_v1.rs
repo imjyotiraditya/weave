@@ -152,7 +152,7 @@ impl TextInput {
             let Some(events) = events else {
                 return Err(io::ErrorKind::BrokenPipe.into());
             };
-            let thread = thread::Builder::new().name("whiplash-text-input".into());
+            let thread = thread::Builder::new().name("ruthless-text-input".into());
             self.events = Some(Events::Read(thread.spawn(move || read(events))?));
             self.typing = true;
         }

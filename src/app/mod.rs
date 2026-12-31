@@ -63,9 +63,9 @@ pub(crate) enum Place {
 /// An application window showing one root view.
 ///
 /// ```no_run
-/// use whiplash::prelude::*;
+/// use ruthless::prelude::*;
 ///
-/// fn main() -> Result<(), whiplash::Error> {
+/// fn main() -> Result<(), ruthless::Error> {
 ///     App::new("Counter").size(480.0, 320.0).run(|| {
 ///         let count = signal(0);
 ///         view! {
@@ -208,9 +208,9 @@ impl App {
     /// If the display offers no OpenGL configuration with 8 bits per colour.
     ///
     /// Environment variables for development:
-    /// - `WHIPLASH_DEBUG_DAMAGE=1` logs the region repainted each frame.
-    /// - `WHIPLASH_SCREENSHOT=file.png` saves a frame and exits; which frame is
-    ///   set by `WHIPLASH_SCREENSHOT_FRAME` (default 1).
+    /// - `RUTHLESS_DEBUG_DAMAGE=1` logs the region repainted each frame.
+    /// - `RUTHLESS_SCREENSHOT=file.png` saves a frame and exits; which frame is
+    ///   set by `RUTHLESS_SCREENSHOT_FRAME` (default 1).
     pub fn run<V: View>(self, root: impl FnOnce() -> V + 'static) -> Result<(), Error> {
         let event_loop = EventLoop::<Wake>::with_user_event()
             .build()

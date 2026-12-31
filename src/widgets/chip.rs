@@ -15,7 +15,7 @@ use crate::widgets::Icon;
 /// Selected chips take the accent colour; the rest stay neutral.
 ///
 /// ```
-/// # use whiplash::prelude::*;
+/// # use ruthless::prelude::*;
 /// let sport = signal(false);
 /// view! { Chip("Sport", selected: sport, on_click: move || sport.update(|s| *s = !*s)) };
 /// ```

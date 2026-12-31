@@ -2,16 +2,16 @@
 //!
 //! A worker thread stands in for a data source such as a sensor or a network
 //! feed. It writes to signals through `SignalSender`s; each write repaints
-//! only the text that shows it. Run with `WHIPLASH_DEBUG_DAMAGE=1` to see the
+//! only the text that shows it. Run with `RUTHLESS_DEBUG_DAMAGE=1` to see the
 //! repainted regions.
 
 use std::thread;
 use std::time::Duration;
 
-use whiplash::prelude::*;
+use ruthless::prelude::*;
 
-fn main() -> Result<(), whiplash::Error> {
-    let dir = std::env::var("WHIPLASH_FONT_DIR")
+fn main() -> Result<(), ruthless::Error> {
+    let dir = std::env::var("RUTHLESS_FONT_DIR")
         .unwrap_or_else(|_| "/usr/share/fonts/truetype/noto".into());
     if let Ok(data) = std::fs::read(format!("{dir}/NotoSans-Regular.ttf")) {
         register_font("Noto Sans", FontWeight::REGULAR, data)?;

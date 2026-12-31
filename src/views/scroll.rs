@@ -75,7 +75,7 @@ node_widget!(
     /// exist. Its cost does not depend on the number of rows.
     ///
     /// ```
-    /// use whiplash::prelude::*;
+    /// use ruthless::prelude::*;
     ///
     /// fn contacts(names: Signal<Vec<String>>) -> impl View {
     ///     let row = move |i| {

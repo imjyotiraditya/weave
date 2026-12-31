@@ -2,8 +2,8 @@
 //! what each frame costs.
 //!
 //! ```
-//! use whiplash::prelude::*;
-//! use whiplash::testing::TestWindow;
+//! use ruthless::prelude::*;
+//! use ruthless::testing::TestWindow;
 //!
 //! let on = signal(false);
 //! let lamp = move || if on.get() { Color::WHITE } else { Color::BLACK };

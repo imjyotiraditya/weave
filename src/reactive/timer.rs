@@ -34,7 +34,7 @@ pub struct Timer {
 ///
 /// ```no_run
 /// # use std::time::Duration;
-/// # use whiplash::prelude::*;
+/// # use ruthless::prelude::*;
 /// let seconds = signal(0);
 /// timer(move || seconds.update(|s| *s += 1)).repeat(Duration::from_secs(1));
 /// ```
@@ -121,7 +121,7 @@ impl<T: 'static> Signal<T> {
     ///
     /// ```no_run
     /// # use std::time::Duration;
-    /// # use whiplash::prelude::*;
+    /// # use ruthless::prelude::*;
     /// # let speed = signal(0);
     /// let lost = speed.stale_after(Duration::from_millis(500));
     /// let shown = move || if lost.get() { "--".to_owned() } else { speed.get().to_string() };

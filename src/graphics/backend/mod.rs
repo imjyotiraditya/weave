@@ -23,7 +23,7 @@ mod software;
 mod webgl;
 
 #[cfg(not(any(feature = "opengl", feature = "software")))]
-compile_error!("whiplash needs one of the features `opengl` and `software` to draw");
+compile_error!("ruthless needs one of the features `opengl` and `software` to draw");
 
 /// What draws the window; see [`App::renderer`](crate::App::renderer).
 ///

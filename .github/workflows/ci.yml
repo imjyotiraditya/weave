@@ -86,7 +86,7 @@ jobs:
       - name: X11
         run: |
           for renderer in opengl software; do
-            WHIPLASH_SCREENSHOT=$renderer-x11.png WHIPLASH_SCREENSHOT_FRAME=30 WHIPLASH_DEBUG_DAMAGE=1 \
+            RUTHLESS_SCREENSHOT=$renderer-x11.png RUTHLESS_SCREENSHOT_FRAME=30 RUTHLESS_DEBUG_DAMAGE=1 \
               timeout 60 xvfb-run -a -s "-screen 0 1280x1024x24" \
               /usr/bin/time -f "$renderer, X11: %M KB at most" ./gallery-$renderer-x11 2>&1 | tail -4
             test -s $renderer-x11.png
@@ -97,7 +97,7 @@ jobs:
           weston --backend=headless --renderer=gl --width=1280 --height=1024 --idle-time=0 --socket=test &
           sleep 3
           for renderer in opengl software; do
-            WAYLAND_DISPLAY=test WHIPLASH_SCREENSHOT=$renderer-wayland.png WHIPLASH_SCREENSHOT_FRAME=30 WHIPLASH_DEBUG_DAMAGE=1 \
+            WAYLAND_DISPLAY=test RUTHLESS_SCREENSHOT=$renderer-wayland.png RUTHLESS_SCREENSHOT_FRAME=30 RUTHLESS_DEBUG_DAMAGE=1 \
               timeout 60 /usr/bin/time -f "$renderer, Wayland: %M KB at most" ./gallery-$renderer-wayland 2>&1 | tail -4
             test -s $renderer-wayland.png
           done
@@ -105,7 +105,7 @@ jobs:
         run: |
           cargo build --release --no-default-features --features software,x11 --example languages
           for language in en hi ar; do
-            WHIPLASH_SCREENSHOT=$language.png timeout 60 xvfb-run -a -s "-screen 0 1280x1024x24" \
+            RUTHLESS_SCREENSHOT=$language.png timeout 60 xvfb-run -a -s "-screen 0 1280x1024x24" \
               target/release/examples/languages $language
             test -s $language.png
           done

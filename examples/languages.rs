@@ -8,7 +8,7 @@
 
 use std::path::PathBuf;
 
-use whiplash::prelude::*;
+use ruthless::prelude::*;
 
 struct Words {
     code: &'static str,
@@ -71,8 +71,8 @@ static LANGUAGES: [Words; 3] = [
     },
 ];
 
-fn load_fonts() -> Result<(), whiplash::Error> {
-    let dir = std::env::var_os("WHIPLASH_FONT_DIR")
+fn load_fonts() -> Result<(), ruthless::Error> {
+    let dir = std::env::var_os("RUTHLESS_FONT_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| "/usr/share/fonts/truetype/noto".into());
     // Letters that the first face lacks are taken from the others.
@@ -123,7 +123,7 @@ fn Trips(words: Signal<&'static Words>) -> impl View {
     }
 }
 
-fn main() -> Result<(), whiplash::Error> {
+fn main() -> Result<(), ruthless::Error> {
     load_fonts()?;
     let wanted = std::env::args().nth(1).unwrap_or_default();
     let first = LANGUAGES.iter().position(|words| words.code == wanted);

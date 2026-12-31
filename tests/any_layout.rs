@@ -3,8 +3,8 @@
 mod common;
 
 use common::{load_font, random_numbers};
-use whiplash::prelude::*;
-use whiplash::testing::TestWindow;
+use ruthless::prelude::*;
+use ruthless::testing::TestWindow;
 
 /// Views with three children each, as in a heap: those of `i` start at
 /// `3 * i + 1`.

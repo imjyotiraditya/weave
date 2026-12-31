@@ -5,9 +5,9 @@ mod common;
 use std::time::Duration;
 
 use common::load_font;
-use whiplash::prelude::*;
-use whiplash::testing::TestWindow;
-use whiplash::{Key, Modifiers, NamedKey};
+use ruthless::prelude::*;
+use ruthless::testing::TestWindow;
+use ruthless::{Key, Modifiers, NamedKey};
 
 fn press(window: &mut TestWindow, key: NamedKey) {
     window.press(Key::Named(key), Modifiers::empty());

@@ -3,9 +3,9 @@
 mod common;
 
 use common::{load_font, random_numbers};
-use whiplash::prelude::*;
-use whiplash::testing::TestWindow;
-use whiplash::{Key, Modifiers, NamedKey};
+use ruthless::prelude::*;
+use ruthless::testing::TestWindow;
+use ruthless::{Key, Modifiers, NamedKey};
 
 fn page() -> impl View {
     view! {
@@ -69,7 +69,7 @@ fn text_without_a_font_is_left_out() {
 #[test]
 fn a_broken_font_is_an_error() {
     let error = register_font("Broken", FontWeight::REGULAR, b"not a font").unwrap_err();
-    assert_eq!(error.kind(), whiplash::ErrorKind::Font);
+    assert_eq!(error.kind(), ruthless::ErrorKind::Font);
 }
 
 #[test]

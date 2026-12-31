@@ -1,11 +1,11 @@
-//! Whiplash is a declarative GUI toolkit for Rust.
+//! Ruthless is a declarative GUI toolkit for Rust.
 //!
 //! Interfaces are written as a tree of views with named properties:
 //!
 //! ```no_run
-//! use whiplash::prelude::*;
+//! use ruthless::prelude::*;
 //!
-//! fn main() -> Result<(), whiplash::Error> {
+//! fn main() -> Result<(), ruthless::Error> {
 //!     App::new("Thermostat").size(480.0, 320.0).run(|| {
 //!         let target = signal(0.5_f32);
 //!         let heating = signal(true);
@@ -30,7 +30,7 @@
 //! view with properties of its own. Both describe their syntax in full.
 //!
 //! ```
-//! use whiplash::prelude::*;
+//! use ruthless::prelude::*;
 //!
 //! #[component]
 //! fn Heating(on: Signal<bool>) -> impl View {
@@ -53,7 +53,7 @@
 //! [`effect`]:
 //!
 //! ```
-//! use whiplash::prelude::*;
+//! use ruthless::prelude::*;
 //!
 //! let celsius = signal(20.0_f32);
 //! let shown = signal(String::new());
@@ -71,13 +71,13 @@
 //!
 //! # Look
 //!
-//! Whiplash bundles no fonts: register those of the interface with
+//! Ruthless bundles no fonts: register those of the interface with
 //! [`register_font`] first, or text is left out. Colours, type and the metrics
 //! of the widgets come from the [`Theme`], which [`set_theme`] replaces at any
 //! time.
 //!
 //! ```
-//! use whiplash::prelude::*;
+//! use ruthless::prelude::*;
 //!
 //! let mut theme = Theme::default().font_family("Inter");
 //! theme.colors.accent = Color::hex(0x00796b);
@@ -89,8 +89,8 @@
 //! implement [`Element`]:
 //!
 //! ```
-//! use whiplash::PaintContext;
-//! use whiplash::prelude::*;
+//! use ruthless::PaintContext;
+//! use ruthless::prelude::*;
 //!
 //! fn level(share: Signal<f32>) -> impl View {
 //!     let draw = |cx: &mut PaintContext<'_>, share: &f32| {
@@ -112,7 +112,7 @@
 //!
 //! # Platforms and features
 //!
-//! Whiplash runs on Windows, on Linux with Wayland or X11, and in the browser. A
+//! Ruthless runs on Windows, on Linux with Wayland or X11, and in the browser. A
 //! [`Renderer`] draws the window, with OpenGL or without a GPU.
 //!
 //! | Feature | Adds |
@@ -129,7 +129,7 @@
 //! A device usually needs one renderer and one window system:
 //!
 //! ```toml
-//! whiplash = { version = "0.1", default-features = false, features = ["software", "wayland"] }
+//! ruthless = { version = "0.1", default-features = false, features = ["software", "wayland"] }
 //! ```
 //!
 //! # Testing
@@ -141,7 +141,7 @@
 #![warn(missing_docs)]
 
 // The macros name this crate, and it uses them itself.
-extern crate self as whiplash;
+extern crate self as ruthless;
 
 mod app;
 mod color;
@@ -198,7 +198,7 @@ pub use winit::keyboard::{Key, ModifiersState as Modifiers, NamedKey};
 /// Makes a function a component: a view with properties of its own.
 ///
 /// ```
-/// use whiplash::prelude::*;
+/// use ruthless::prelude::*;
 ///
 /// /// A heading with something below it.
 /// #[component]
@@ -239,12 +239,12 @@ pub use winit::keyboard::{Key, ModifiersState as Modifiers, NamedKey};
 ///
 /// Every component also has the properties that all views share, the methods of
 /// [`Styled`]. They apply to the view that the function returns.
-pub use whiplash_macros::component;
+pub use ruthless_macros::component;
 
 /// Writes a tree of views.
 ///
 /// ```
-/// use whiplash::prelude::*;
+/// use ruthless::prelude::*;
 ///
 /// fn volume_panel(volume: Signal<f32>, outputs: Signal<Vec<String>>) -> impl View {
 ///     view! {
@@ -303,7 +303,7 @@ pub use whiplash_macros::component;
 /// for the views after it.
 ///
 /// Several views without a parent make a [`Fragment`].
-pub use whiplash_macros::view;
+pub use ruthless_macros::view;
 
 /// Everything needed to write views.
 pub mod prelude {

@@ -3,8 +3,8 @@
 mod common;
 
 use common::{load_font, number, random_numbers};
-use whiplash::prelude::*;
-use whiplash::testing::TestWindow;
+use ruthless::prelude::*;
+use ruthless::testing::TestWindow;
 
 /// Everything on screen that a test changes.
 #[derive(Clone, Copy)]

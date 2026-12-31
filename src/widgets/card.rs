@@ -13,7 +13,7 @@ node_widget!(
     /// either like any other property.
     ///
     /// ```
-    /// # use whiplash::prelude::*;
+    /// # use ruthless::prelude::*;
     /// view! {
     ///     Card {
     ///         Text("Battery", style: TextRole::Title)

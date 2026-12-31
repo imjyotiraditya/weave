@@ -66,7 +66,7 @@ impl Ticker {
 /// It starts at the target. [`transition_with`] takes another curve.
 ///
 /// ```no_run
-/// # use whiplash::prelude::*;
+/// # use ruthless::prelude::*;
 /// # let night = signal(false);
 /// let dim = transition(move || if night.get() { 1.0 } else { 0.0 }, 0.3);
 /// ```

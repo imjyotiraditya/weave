@@ -19,7 +19,7 @@ node_widget!(
     /// toggles.
     ///
     /// ```
-    /// # use whiplash::prelude::*;
+    /// # use ruthless::prelude::*;
     /// let updates = signal(true);
     /// view! { Checkbox(updates, "Install updates") };
     /// ```

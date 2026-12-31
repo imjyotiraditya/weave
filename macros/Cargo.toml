@@ -1,11 +1,11 @@
 [package]
-name = "whiplash-macros"
+name = "ruthless-macros"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
-description = "The view! and #[component] macros of whiplash"
+description = "The view! and #[component] macros of ruthless"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/imjyotiraditya/whiplash"
+repository = "https://github.com/imjyotiraditya/ruthless"
 
 [lib]
 proc-macro = true

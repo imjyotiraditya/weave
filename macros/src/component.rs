@@ -84,9 +84,9 @@ impl Property {
         let ty = &self.ty;
         let convert = self.convert();
         let takes = if let Some(value) = prop_value(ty) {
-            quote_spanned!(ty.span()=> impl ::whiplash::IntoProp<#value>)
+            quote_spanned!(ty.span()=> impl ::ruthless::IntoProp<#value>)
         } else {
-            quote_spanned!(ty.span()=> impl ::whiplash::component::IntoValue<#ty>)
+            quote_spanned!(ty.span()=> impl ::ruthless::component::IntoValue<#ty>)
         };
         (takes, quote!(#convert(value)))
     }
@@ -94,9 +94,9 @@ impl Property {
     /// The function that makes a value of its type.
     fn convert(&self) -> TokenStream {
         if prop_value(&self.ty).is_some() {
-            quote!(::whiplash::IntoProp::into_prop)
+            quote!(::ruthless::IntoProp::into_prop)
         } else {
-            quote!(::whiplash::component::IntoValue::into_value)
+            quote!(::ruthless::component::IntoValue::into_value)
         }
     }
 
@@ -114,7 +114,7 @@ impl Property {
     fn missing(&self) -> TokenStream {
         let name = &self.name;
         match self.kind {
-            Kind::Required(_) | Kind::Generic(..) => quote!(#name: ::whiplash::component::Missing),
+            Kind::Required(_) | Kind::Generic(..) => quote!(#name: ::ruthless::component::Missing),
             Kind::Optional(_) => quote!(#name: ::core::option::Option::None),
             Kind::Children => quote!(#name: ::core::default::Default::default()),
         }
@@ -124,8 +124,8 @@ impl Property {
     fn given(&self) -> Option<TokenStream> {
         let ty = &self.ty;
         match &self.kind {
-            Kind::Required(_) => Some(quote!(::whiplash::component::Given<#ty>)),
-            Kind::Generic(slot, _) => Some(quote!(::whiplash::component::Given<#slot>)),
+            Kind::Required(_) => Some(quote!(::ruthless::component::Given<#ty>)),
+            Kind::Generic(slot, _) => Some(quote!(::ruthless::component::Given<#slot>)),
             Kind::Optional(_) | Kind::Children => None,
         }
     }
@@ -260,7 +260,7 @@ impl Component {
                 }
             }))
         };
-        let before = with(quote!(::whiplash::component::Missing));
+        let before = with(quote!(::ruthless::component::Missing));
         let given = property.given();
         let after = with(quote!(#given));
         let rest = self.properties.iter().map(|p| &p.name);
@@ -270,7 +270,7 @@ impl Component {
                 #(#docs)*
                 pub fn #field #parameter(self, value: #takes) -> #name<#(#generics,)* #(#after),*> {
                     #name {
-                        #field: ::whiplash::component::Given(#value),
+                        #field: ::ruthless::component::Given(#value),
                         #(#rest: self.#rest,)*
                         __changes: self.__changes,
                         __generics: self.__generics,
@@ -291,9 +291,9 @@ impl Component {
         let mut properties = self.properties.iter();
         let field = &properties.find(|p| matches!(p.kind, Kind::Children))?.name;
         Some(quote! {
-            impl<#bounded #(#slots),*> ::whiplash::Container for #name<#(#generics,)* #(#slots),*> #filter {
-                fn child(mut self, child: impl ::whiplash::View) -> Self {
-                    self.#field = ::whiplash::Container::child(self.#field, child);
+            impl<#bounded #(#slots),*> ::ruthless::Container for #name<#(#generics,)* #(#slots),*> #filter {
+                fn child(mut self, child: impl ::ruthless::View) -> Self {
+                    self.#field = ::ruthless::Container::child(self.#field, child);
                     self
                 }
             }
@@ -312,7 +312,7 @@ impl Component {
         let name = &function.sig.ident;
         let filter = &function.sig.generics.where_clause;
         let slots = self.slots();
-        let nothing = slots.iter().map(|_| quote!(::whiplash::component::Missing));
+        let nothing = slots.iter().map(|_| quote!(::ruthless::component::Missing));
         let fields = properties.iter().map(Property::field);
         let missing = properties.iter().map(Property::missing);
         let given = properties.iter().filter_map(Property::given);
@@ -331,7 +331,7 @@ impl Component {
             #(#docs)*
             #visibility struct #name<#bounded #(#slots),*> #filter {
                 #(#fields,)*
-                __changes: ::whiplash::component::Changes,
+                __changes: ::ruthless::component::Changes,
                 __generics: ::core::marker::PhantomData<fn() -> (#(#generics,)*)>,
             }
 
@@ -349,17 +349,17 @@ impl Component {
 
             #container
 
-            impl<#bounded #(#slots),*> ::whiplash::Styled for #name<#(#generics,)* #(#slots),*> #filter {
-                fn change(mut self, change: impl ::core::ops::FnOnce(::whiplash::NodeId) + 'static) -> Self {
+            impl<#bounded #(#slots),*> ::ruthless::Styled for #name<#(#generics,)* #(#slots),*> #filter {
+                fn change(mut self, change: impl ::core::ops::FnOnce(::ruthless::NodeId) + 'static) -> Self {
                     self.__changes.push(change);
                     self
                 }
             }
 
-            impl<#bounded #(#bounds),*> ::whiplash::View for #name<#(#generics,)* #(#given),*> #filter {
-                fn node(self) -> ::whiplash::NodeId {
+            impl<#bounded #(#bounds),*> ::ruthless::View for #name<#(#generics,)* #(#given),*> #filter {
+                fn node(self) -> ::ruthless::NodeId {
                     #function
-                    self.__changes.apply(::whiplash::View::node(#name(#(#values),*)))
+                    self.__changes.apply(::ruthless::View::node(#name(#(#values),*)))
                 }
             }
         }

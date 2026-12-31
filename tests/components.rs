@@ -3,8 +3,8 @@
 mod common;
 
 use common::load_font;
-use whiplash::prelude::*;
-use whiplash::testing::TestWindow;
+use ruthless::prelude::*;
+use ruthless::testing::TestWindow;
 
 /// How many pixels are of this colour.
 fn count(window: &TestWindow, color: Color) -> usize {

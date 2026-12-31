@@ -75,7 +75,7 @@ impl Color {
 /// A colour that changes along a value, through stops in ascending order.
 ///
 /// ```
-/// # use whiplash::{Color, Gradient};
+/// # use ruthless::{Color, Gradient};
 /// const HEAT: Gradient<2> = Gradient([(20.0, Color::hex(0x3870ff)), (90.0, Color::hex(0xfb2c2c))]);
 /// assert_eq!(HEAT.at(10.0), Color::hex(0x3870ff));
 /// ```

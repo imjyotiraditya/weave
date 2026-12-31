@@ -1,6 +1,6 @@
-# Whiplash
+# Ruthless
 
-[![CI](https://github.com/imjyotiraditya/whiplash/actions/workflows/ci.yml/badge.svg)](https://github.com/imjyotiraditya/whiplash/actions/workflows/ci.yml)
+[![CI](https://github.com/imjyotiraditya/ruthless/actions/workflows/ci.yml/badge.svg)](https://github.com/imjyotiraditya/ruthless/actions/workflows/ci.yml)
 
 A small declarative GUI toolkit for Rust, for desktops and embedded Linux.
 
@@ -20,22 +20,22 @@ again. While nothing changes, nothing runs.
 - Keyboard, touch, input methods, screen readers and right-to-left languages.
 - Views can be tested without a window.
 
-Whiplash is young. The interface of the crate may still change between versions, and
+Ruthless is young. The interface of the crate may still change between versions, and
 the [known limits](#known-limits) say what is missing.
 
 ## Getting started
 
 ```toml
 [dependencies]
-whiplash = "0.1"
+ruthless = "0.1"
 ```
 
 It needs Rust 1.95 or later. A window with a counter:
 
 ```rust
-use whiplash::prelude::*;
+use ruthless::prelude::*;
 
-fn main() -> Result<(), whiplash::Error> {
+fn main() -> Result<(), ruthless::Error> {
     register_font("Inter", FontWeight::REGULAR, include_bytes!("Inter-Regular.ttf"))?;
     set_theme(Theme::default().font_family("Inter"));
 
@@ -54,7 +54,7 @@ fn main() -> Result<(), whiplash::Error> {
 }
 ```
 
-Whiplash bundles no fonts, so register the ones your theme uses.
+Ruthless bundles no fonts, so register the ones your theme uses.
 
 The examples show more:
 
@@ -65,10 +65,10 @@ cargo run --release --example remote      # values from another thread
 ```
 
 They load Noto Sans from `/usr/share/fonts/truetype/noto`. Elsewhere, set
-`WHIPLASH_FONT_DIR` to a directory with `NotoSans-Regular.ttf` and
+`RUTHLESS_FONT_DIR` to a directory with `NotoSans-Regular.ttf` and
 `NotoSans-Bold.ttf`.
 
-The [documentation](https://docs.rs/whiplash) describes every public item and the
+The [documentation](https://docs.rs/ruthless) describes every public item and the
 whole syntax of `view!`.
 
 ## Writing views
@@ -122,8 +122,8 @@ With the feature `accessibility` screen readers can read and use the interface;
 With the feature `testing`, `TestWindow` runs a view without a window or a GPU:
 
 ```rust
-use whiplash::prelude::*;
-use whiplash::testing::TestWindow;
+use ruthless::prelude::*;
+use ruthless::testing::TestWindow;
 
 #[test]
 fn a_press_counts() {
@@ -142,7 +142,7 @@ fn a_press_counts() {
 A device usually needs one renderer and one window system:
 
 ```toml
-whiplash = { version = "0.1", default-features = false, features = ["software", "wayland"] }
+ruthless = { version = "0.1", default-features = false, features = ["software", "wayland"] }
 ```
 
 - **OpenGL** needs version 2.1, or OpenGL ES 2.0, or later. It suits screens
@@ -166,7 +166,7 @@ protocol.
 
 ## Benchmarks
 
-The same screens in whiplash and in Slint 1.19.1, each redrawn 60 times a second,
+The same screens in ruthless and in Slint 1.19.1, each redrawn 60 times a second,
 measured in December 2026. CPU per update is all CPU time of the program divided
 by the number of updates. Medians of 10 runs. The best number of each row is
 bold where the difference means something.
@@ -178,7 +178,7 @@ something you can repeat from here.
 Linux on Wayland (Weston without a display), drawn by the processor, on a virtual
 machine with two cores of an EPYC 7763:
 
-| | whiplash | Slint |
+| | ruthless | Slint |
 |---|---|---|
 | CPU per update, a changing number | **92 µs** | 162 µs |
 | CPU per update, a moving gauge | **255 µs** | 1173 µs |
@@ -192,7 +192,7 @@ machine with two cores of an EPYC 7763:
 Windows 11 on a laptop with a Ryzen 9 8945HS and its Radeon 780M, drawn by the
 processor:
 
-| | whiplash | Slint |
+| | ruthless | Slint |
 |---|---|---|
 | CPU per update, a changing number | **285 µs** | 463 µs |
 | CPU per update, a moving gauge | **382 µs** | 2806 µs |
@@ -205,7 +205,7 @@ processor:
 
 The same laptop, with OpenGL:
 
-| | whiplash | Slint, FemtoVG | Slint, Skia |
+| | ruthless | Slint, FemtoVG | Slint, Skia |
 |---|---|---|---|
 | CPU per update, a changing number | **738 µs** | 1528 µs | 1420 µs |
 | CPU per update, a moving gauge | **850 µs** | 1065 µs | 1368 µs |
@@ -226,7 +226,7 @@ While nothing changes, all of them use 0.4 to 0.5 % of one core on Windows and
 and a few are further off, so small differences mean little. Skia with partial
 rendering measured much the same as without it.
 
-Most of the memory with OpenGL is the driver's. Part of whiplash's GPU time is a
+Most of the memory with OpenGL is the driver's. Part of ruthless's GPU time is a
 copy of the window that it needs where the system does not tell the age of the
 back buffer, as here.
 

@@ -2,12 +2,12 @@
 //!
 //! Run with `cargo run --example gallery`. Text needs a font: by default the
 //! example loads Noto Sans from `/usr/share/fonts/truetype/noto`; point
-//! `WHIPLASH_FONT_DIR` at another directory holding `NotoSans-Regular.ttf` and
+//! `RUTHLESS_FONT_DIR` at another directory holding `NotoSans-Regular.ttf` and
 //! `NotoSans-Bold.ttf` to use a different copy.
 
 use std::path::PathBuf;
 
-use whiplash::prelude::*;
+use ruthless::prelude::*;
 
 const FAMILY: &str = "Noto Sans";
 const ADD: &[u8] = include_bytes!("assets/add.png");
@@ -15,8 +15,8 @@ const REMOVE: &[u8] = include_bytes!("assets/remove.png");
 const CHECK: &[u8] = include_bytes!("assets/check.png");
 const MODES: [&str; 4] = ["Eco", "Comfort", "Sport", "Track"];
 
-fn load_fonts() -> Result<(), whiplash::Error> {
-    let dir = std::env::var_os("WHIPLASH_FONT_DIR")
+fn load_fonts() -> Result<(), ruthless::Error> {
+    let dir = std::env::var_os("RUTHLESS_FONT_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| "/usr/share/fonts/truetype/noto".into());
     for (file, weight) in [
@@ -183,17 +183,17 @@ fn Items() -> impl View {
     }
 }
 
-fn main() -> Result<(), whiplash::Error> {
+fn main() -> Result<(), ruthless::Error> {
     load_fonts()?;
     set_theme(theme_for(false));
 
-    App::new("Whiplash gallery").size(1024.0, 600.0).run(|| {
+    App::new("Ruthless gallery").size(1024.0, 600.0).run(|| {
         let dark = signal(false);
         effect(move || set_theme(theme_for(dark.get())));
         view! {
             Column(size: Length::Fill, padding: 24, gap: 24) {
                 Row(align: Align::Center, gap: 12) {
-                    Text("Whiplash", style: TextRole::Headline, weight: 1)
+                    Text("Ruthless", style: TextRole::Headline, weight: 1)
                     Text("Dark theme", color: || theme().colors.text_muted)
                     Switch(dark, description: "Dark theme")
                 }

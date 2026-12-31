@@ -16,7 +16,7 @@ use crate::widgets::Icon;
 /// shown in the accent colours while on.
 ///
 /// ```no_run
-/// # use whiplash::prelude::*;
+/// # use ruthless::prelude::*;
 /// let muted = signal(false);
 /// view! {
 ///     IconButton("icons/mute.png", selected: muted, on_click: move || muted.update(|m| *m = !*m))

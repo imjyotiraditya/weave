@@ -1,5 +1,5 @@
-use whiplash::prelude::*;
-use whiplash::{Align, Anchor, Font, PaintContext};
+use ruthless::prelude::*;
+use ruthless::{Align, Anchor, Font, PaintContext};
 
 pub fn load_font() {
     let font = epaint_default_fonts::UBUNTU_LIGHT;

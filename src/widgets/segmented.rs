@@ -13,7 +13,7 @@ use crate::views::{Row, Text};
 /// holding the selected value and fills the width it is given.
 ///
 /// ```
-/// # use whiplash::prelude::*;
+/// # use ruthless::prelude::*;
 /// let speed = signal(1);
 /// view! { Segmented(speed, options: [(1, "Slow"), (2, "Fast")]) };
 /// ```
