@@ -227,9 +227,8 @@ impl Painter {
             context.IASetIndexBuffer(indices.as_ref(), DXGI_FORMAT_R16_UINT, 0);
             for command in &batches.commands {
                 let draw = match command {
-                    Command::Clear { covered: true, .. } => continue,
-                    Command::Clear { area, .. } => {
-                        context.ClearView(target, &background, Some(&[self.pixels(*area)]));
+                    Command::Clear { area, covered } => {
+                        self.clear(target, *area, *covered, background);
                         continue;
                     }
                     Command::Draw(draw) => draw,
@@ -254,6 +253,27 @@ impl Painter {
             }
         }
         Ok(())
+    }
+
+    /// Clearing the whole window lets the GPU forget the old content, so that is
+    /// done even if it is covered.
+    fn clear(&self, target: &ID3D11RenderTargetView, area: Rect, covered: bool, color: [f32; 4]) {
+        let [right, bottom] = self.size.map(|side| side as i32);
+        let whole = RECT {
+            left: 0,
+            top: 0,
+            right,
+            bottom,
+        };
+        let area = self.pixels(area);
+        // SAFETY: plain calls on a live context, with a target of its device.
+        unsafe {
+            if area == whole {
+                self.context.ClearRenderTargetView(target, &color);
+            } else if !covered {
+                self.context.ClearView(target, &color, Some(&[area]));
+            }
+        }
     }
 
     fn pixels(&self, area: Rect) -> RECT {

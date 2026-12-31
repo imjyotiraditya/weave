@@ -209,7 +209,9 @@ impl Backend for Direct3d {
         // A new buffer holds nothing until its first turn is over.
         let age = if self.shown < BUFFERS { 0 } else { BUFFERS };
         let stale = self.history.stale(*damage, age);
-        Ok(stale.unwrap_or_else(|| Region::of_window(self.size)))
+        // Clearing a whole buffer costs next to nothing, unlike most of one.
+        let part = stale.filter(|area| !area.is_most_of(self.size));
+        Ok(part.unwrap_or_else(|| Region::of_window(self.size)))
     }
 
     fn draw(&mut self, batches: &Batches, background: Premultiplied) -> Result<(), Error> {
