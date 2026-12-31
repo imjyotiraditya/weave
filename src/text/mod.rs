@@ -14,7 +14,7 @@ use self::face::Face;
 use self::fonts::FONTS;
 use crate::error::{Error, ErrorKind};
 
-#[cfg(any(feature = "opengl", feature = "testing"))]
+#[cfg(any(feature = "gpu", feature = "testing"))]
 pub(crate) use self::fonts::reset_atlas;
 pub(crate) use self::fonts::{
     GlyphBox, RoundCorner, make_room, place_glyphs, round_corner, set_scale, take_upload,

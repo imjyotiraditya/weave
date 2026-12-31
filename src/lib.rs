@@ -117,7 +117,7 @@
 //!
 //! | Feature | Adds |
 //! |---|---|
-//! | `opengl` | Drawing with OpenGL 2.1, OpenGL ES 2.0 or later, or WebGL 2 |
+//! | `gpu` | Drawing with OpenGL 2.1, OpenGL ES 2.0 or later, or WebGL 2 |
 //! | `software` | Drawing without a GPU; off by default |
 //! | `wayland`, `x11` | The window systems to support on Linux |
 //! | `window-frame` | A title bar where a Wayland compositor draws none |

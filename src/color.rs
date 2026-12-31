@@ -98,7 +98,7 @@ impl<const N: usize> Gradient<N> {
 /// Red, green, blue and alpha, the first three multiplied by the last, as they
 /// are blended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "opengl", derive(bytemuck::Pod, bytemuck::Zeroable))]
+#[cfg_attr(feature = "gpu", derive(bytemuck::Pod, bytemuck::Zeroable))]
 #[repr(transparent)]
 pub(crate) struct Premultiplied(pub [u8; 4]);
 

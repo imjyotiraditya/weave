@@ -7,7 +7,7 @@ use glutin::api::egl::display::Display as EglDisplay;
 use glutin::display::{AsRawDisplay, Display, GetDisplayExtensions, GlDisplay, RawDisplay};
 use glutin::surface::{AsRawSurface, RawSurface, Surface, WindowSurface};
 
-use super::from_bottom;
+use super::native::from_bottom;
 use crate::graphics::region::Region;
 
 /// Both extensions give it the same value.

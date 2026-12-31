@@ -145,9 +145,9 @@ A device usually needs one renderer and one window system:
 ruthless = { version = "0.1", default-features = false, features = ["software", "wayland"] }
 ```
 
-- **OpenGL** needs version 2.1, or OpenGL ES 2.0, or later. It suits screens
+- **`gpu`** needs OpenGL 2.1, or OpenGL ES 2.0, or later. It suits screens
   where large areas move.
-- **Software** loads no graphics driver, which saves most of the memory a window
+- **`software`** loads no graphics driver, which saves most of the memory a window
   takes. It suits small screens and screens that change in few places.
 
 If both are built in, choose with `App::renderer(Renderer::Software)`. On Wayland
@@ -156,7 +156,7 @@ protocol.
 
 | Feature | Adds |
 |---|---|
-| `opengl`, `software` | The renderers; `software` is off by default |
+| `gpu`, `software` | The renderers; `software` is off by default |
 | `wayland`, `x11` | The window systems to support on Linux |
 | `window-frame` | A title bar where a Wayland compositor draws none |
 | `clipboard` | Copying and pasting between applications |

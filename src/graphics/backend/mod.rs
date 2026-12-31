@@ -13,32 +13,28 @@ use crate::app::App;
 use crate::color::Premultiplied;
 use crate::error::{Error, ErrorKind};
 
-#[cfg(all(feature = "opengl", not(target_family = "wasm")))]
+#[cfg(feature = "gpu")]
 mod opengl;
-#[cfg(feature = "opengl")]
-mod painter;
 #[cfg(feature = "software")]
 mod software;
-#[cfg(all(feature = "opengl", target_family = "wasm"))]
-mod webgl;
 
-#[cfg(not(any(feature = "opengl", feature = "software")))]
-compile_error!("ruthless needs one of the features `opengl` and `software` to draw");
+#[cfg(not(any(feature = "gpu", feature = "software")))]
+compile_error!("ruthless needs one of the features `gpu` and `software` to draw");
 
 /// What draws the window; see [`App::renderer`](crate::App::renderer).
 ///
-/// The default is OpenGL where it is built in.
+/// The default is the GPU where it is built in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Renderer {
     /// The GPU, through OpenGL or OpenGL ES, and WebGL 2 in a browser.
-    #[cfg(feature = "opengl")]
+    #[cfg(feature = "gpu")]
     #[default]
-    OpenGl,
+    Gpu,
     /// The processor. Loads no graphics driver, which saves most of the memory
     /// a window takes. Large areas that change in every frame cost more.
     #[cfg(feature = "software")]
-    #[cfg_attr(not(feature = "opengl"), default)]
+    #[cfg_attr(not(feature = "gpu"), default)]
     Software,
 }
 
@@ -48,7 +44,7 @@ pub(crate) enum Presented {
     Shown,
     /// The GPU was reset or switched off, and everything on it is gone.
     #[cfg_attr(
-        not(feature = "opengl"),
+        not(feature = "gpu"),
         expect(dead_code, reason = "only a GPU can be lost")
     )]
     ContextLost,
@@ -94,10 +90,8 @@ pub(crate) fn open(
     attributes: WindowAttributes,
 ) -> Result<(Rc<Window>, Box<dyn Backend>), Error> {
     match app.renderer {
-        #[cfg(all(feature = "opengl", not(target_family = "wasm")))]
-        Renderer::OpenGl => opengl::open(event_loop, attributes, app.vsync),
-        #[cfg(all(feature = "opengl", target_family = "wasm"))]
-        Renderer::OpenGl => webgl::open(event_loop, attributes),
+        #[cfg(feature = "gpu")]
+        Renderer::Gpu => opengl::open(event_loop, attributes, app.vsync),
         #[cfg(feature = "software")]
         Renderer::Software => software::open(event_loop, attributes),
     }

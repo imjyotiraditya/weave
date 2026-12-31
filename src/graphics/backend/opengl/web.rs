@@ -14,9 +14,9 @@ use winit::platform::web::WindowExtWebSys;
 use winit::window::{Window, WindowAttributes};
 
 use super::painter::Painter;
-use super::{Backend, Presented, renderer_error, window_error};
 use crate::color::Premultiplied;
 use crate::error::Error;
+use crate::graphics::backend::{Backend, Presented, renderer_error, window_error};
 use crate::graphics::batch::Batches;
 use crate::graphics::mesh::{TextureId, Upload};
 use crate::graphics::region::Region;
@@ -41,6 +41,7 @@ struct WebGl {
 pub fn open(
     event_loop: &ActiveEventLoop,
     attributes: WindowAttributes,
+    _vsync: bool,
 ) -> Result<(Rc<Window>, Box<dyn Backend>), Error> {
     let window = Rc::new(event_loop.create_window(attributes).map_err(window_error)?);
     let backend = WebGl::new(&window)?;

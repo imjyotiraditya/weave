@@ -43,7 +43,7 @@ impl Upload {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-#[cfg_attr(feature = "opengl", derive(bytemuck::Pod, bytemuck::Zeroable))]
+#[cfg_attr(feature = "gpu", derive(bytemuck::Pod, bytemuck::Zeroable))]
 #[repr(C)]
 pub(crate) struct Vertex {
     pub pos: Point,
