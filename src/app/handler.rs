@@ -175,7 +175,7 @@ impl Handler {
     }
 
     fn restore(&mut self, event_loop: &ActiveEventLoop) {
-        log::warn!("the OpenGL context was lost; creating a new one");
+        log::warn!("the GPU was reset; starting again on it");
         match self.screen.take().map(Screen::restore) {
             Some(Ok(screen)) => self.screen = Some(screen),
             Some(Err(e)) => self.fail(event_loop, e),

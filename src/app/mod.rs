@@ -207,7 +207,8 @@ impl App {
     ///
     /// # Panics
     ///
-    /// If the display offers no OpenGL configuration with 8 bits per colour.
+    /// If it draws with OpenGL and the display offers no configuration with 8
+    /// bits per colour.
     ///
     /// Environment variables for development:
     /// - `RUTHLESS_DEBUG_DAMAGE=1` logs the region repainted each frame.

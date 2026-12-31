@@ -53,7 +53,7 @@ impl Region {
     }
 
     /// Whether it is at least half of a window of this size.
-    #[cfg(all(feature = "gpu", not(target_family = "wasm")))]
+    #[cfg(all(feature = "gpu", not(any(windows, target_family = "wasm"))))]
     pub fn is_most_of(&self, [width, height]: [u32; 2]) -> bool {
         2.0 * self.rects().iter().map(area).sum::<f32>() >= width as f32 * height as f32
     }

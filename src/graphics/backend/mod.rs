@@ -13,10 +13,17 @@ use crate::app::App;
 use crate::color::Premultiplied;
 use crate::error::{Error, ErrorKind};
 
-#[cfg(feature = "gpu")]
+#[cfg(all(feature = "gpu", windows))]
+mod direct3d;
+#[cfg(all(feature = "gpu", not(windows)))]
 mod opengl;
 #[cfg(feature = "software")]
 mod software;
+
+#[cfg(all(feature = "gpu", windows))]
+use direct3d as gpu;
+#[cfg(all(feature = "gpu", not(windows)))]
+use opengl as gpu;
 
 #[cfg(not(any(feature = "gpu", feature = "software")))]
 compile_error!("ruthless needs one of the features `gpu` and `software` to draw");
@@ -27,7 +34,8 @@ compile_error!("ruthless needs one of the features `gpu` and `software` to draw"
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Renderer {
-    /// The GPU, through OpenGL or OpenGL ES, and WebGL 2 in a browser.
+    /// The GPU, through Direct3D 11 on Windows, WebGL 2 in a browser and OpenGL
+    /// or OpenGL ES elsewhere.
     #[cfg(feature = "gpu")]
     #[default]
     Gpu,
@@ -91,7 +99,7 @@ pub(crate) fn open(
 ) -> Result<(Rc<Window>, Box<dyn Backend>), Error> {
     match app.renderer {
         #[cfg(feature = "gpu")]
-        Renderer::Gpu => opengl::open(event_loop, attributes, app.vsync),
+        Renderer::Gpu => gpu::open(event_loop, attributes, app.vsync),
         #[cfg(feature = "software")]
         Renderer::Software => software::open(event_loop, attributes),
     }

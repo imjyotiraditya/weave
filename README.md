@@ -14,7 +14,8 @@ again. While nothing changes, nothing runs.
 </p>
 
 - Views are written in Rust with `view!`, and checked by the compiler.
-- Draws with OpenGL, or with the processor alone on a device without a GPU.
+- Draws with Direct3D 11 on Windows, WebGL 2 in the browser and OpenGL on Linux,
+  or with the processor alone on a device without a GPU.
 - Runs on Windows, on Linux with Wayland or X11, and in the browser.
 - Widgets for forms, menus, dialogs and long lists, in a light and a dark theme.
 - Keyboard, touch, input methods, screen readers and right-to-left languages.
@@ -145,8 +146,8 @@ A device usually needs one renderer and one window system:
 ruthless = { version = "0.1", default-features = false, features = ["software", "wayland"] }
 ```
 
-- **`gpu`** needs OpenGL 2.1, or OpenGL ES 2.0, or later. It suits screens
-  where large areas move.
+- **`gpu`** needs OpenGL 2.1, OpenGL ES 2.0, or later. It suits screens where
+  large areas move.
 - **`software`** loads no graphics driver, which saves most of the memory a window
   takes. It suits small screens and screens that change in few places.
 
