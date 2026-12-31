@@ -7,6 +7,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
+use web_time::Instant;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event_loop::ActiveEventLoop;
 #[cfg(target_family = "wasm")]
@@ -16,6 +17,7 @@ use winit::window::{Fullscreen, ImePurpose, Window, WindowAttributes};
 #[cfg(feature = "accessibility")]
 use crate::app::accessibility::Accessibility;
 use crate::app::keyboard::TypingArea;
+use crate::app::redraws::Outlines;
 #[cfg(all(target_os = "linux", feature = "wayland"))]
 use crate::app::text_input_v1::TextInput;
 use crate::app::{App, Place};
@@ -45,6 +47,7 @@ pub(crate) struct Screen {
     pub window: Rc<Window>,
     scene: Scene,
     batches: Batches,
+    outlines: Outlines,
     size: [u32; 2],
     scale: f32,
     /// What the input method was last told.
@@ -119,6 +122,7 @@ impl Screen {
         let mut screen = Self {
             scene: scene(&*backend),
             batches: Batches::new(backend.draws_shapes()),
+            outlines: Outlines::default(),
             backend,
             #[cfg(feature = "accessibility")]
             accessibility,
@@ -182,6 +186,9 @@ impl Screen {
     ) -> Result<Option<Region>, Error> {
         let damage = self.scene.update(tree, theme, background);
         let damage = damage.to_pixels(self.scale, self.scene.viewport());
+        let now = Instant::now();
+        let damage = self.outlines.follow(damage, now);
+        tree.frame_requested |= !self.outlines.is_empty();
         self.upload_textures()?;
         let exposed = std::mem::take(&mut self.fresh) || exposed;
         if damage.is_empty() && !exposed {
@@ -192,6 +199,7 @@ impl Screen {
         for rect in stale.rects() {
             let rect = rect.scale(1.0 / self.scale);
             self.scene.draw(tree, rect, &mut self.batches);
+            self.outlines.draw(rect, self.scale, now, &mut self.batches);
         }
         self.backend.draw(&self.batches, self.scene.background())?;
         Ok(Some(if exposed {

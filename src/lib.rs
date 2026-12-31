@@ -160,7 +160,7 @@ mod widgets;
 
 pub use app::input::{PointerEvent, PointerPhase};
 pub use app::keyboard::KeyEvent;
-pub use app::{App, quit, save_frame};
+pub use app::{App, outline_redraws, quit, save_frame};
 pub use color::{Color, Gradient};
 pub use easing::{Easing, damp, lerp, smoothstep};
 pub use error::{Error, ErrorKind};

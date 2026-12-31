@@ -7,6 +7,7 @@ mod frame;
 mod handler;
 pub(crate) mod input;
 pub(crate) mod keyboard;
+mod redraws;
 #[cfg(all(target_os = "linux", feature = "wayland"))]
 mod text_input_v1;
 mod window;
@@ -20,6 +21,7 @@ use winit::platform::web::EventLoopExtWebSys;
 
 use self::handler::{Handler, Wake};
 use self::keyboard::KeyEvent;
+pub use self::redraws::outline_redraws;
 use crate::color::Color;
 use crate::error::{Error, ErrorKind};
 use crate::geometry::{Point, Size};

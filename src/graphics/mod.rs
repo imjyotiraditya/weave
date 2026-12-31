@@ -17,4 +17,4 @@ pub mod raster;
 )]
 pub mod region;
 pub mod scene;
-mod shape;
+pub mod shape;
