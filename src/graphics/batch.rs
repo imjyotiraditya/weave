@@ -104,15 +104,7 @@ impl Batches {
         for mark in marks {
             // Every pixel it touches.
             let rect = mark.scale(scale).round_out().scale(1.0 / scale);
-            let first = self.make_room(area, ATLAS, [4, 6]) as u16;
-            let (left, top, right, bottom) = (rect.x(), rect.y(), rect.right(), rect.bottom());
-            let corners = [(left, top), (right, top), (left, bottom), (right, bottom)];
-            self.vertices.extend(corners.map(|(x, y)| Vertex {
-                pos: Point::new(x, y),
-                uv: WHITE,
-                color,
-            }));
-            self.indices.extend(QUAD.map(|i| first + i));
+            self.push_plain(area, rect, color);
         }
     }
 
@@ -163,6 +155,19 @@ impl Batches {
                 .extend(corners.map(|i| place(&mesh.vertices[i as usize])));
             self.indices.extend([0, 1, 2].map(|i| (first + i) as u16));
         }
+    }
+
+    /// Adds a rectangle without smooth edges.
+    pub fn push_plain(&mut self, clip: Rect, rect: Rect, color: Premultiplied) {
+        let first = self.make_room(clip, ATLAS, [4, 6]) as u16;
+        let (left, top, right, bottom) = (rect.x(), rect.y(), rect.right(), rect.bottom());
+        let corners = [(left, top), (right, top), (left, bottom), (right, bottom)];
+        self.vertices.extend(corners.map(|(x, y)| Vertex {
+            pos: Point::new(x, y),
+            uv: WHITE,
+            color,
+        }));
+        self.indices.extend(QUAD.map(|i| first + i));
     }
 
     /// Adds a box, clipped to `clip`.

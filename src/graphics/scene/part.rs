@@ -71,12 +71,22 @@ pub struct TextRun {
     pub color: Premultiplied,
 }
 
+/// A rectangle filled with one colour.
+#[derive(Clone, Copy, Debug)]
+pub struct Plain {
+    pub rect: Rect,
+    pub color: Premultiplied,
+}
+
 /// The drawing of one shape, where the node was laid out and at full opacity.
 #[derive(Debug)]
 pub struct Part {
     pub drawing: Drawing,
     /// Where it hides everything below, if anywhere.
     pub solid: Option<Rect>,
+    /// What the drawing looks like while its edges are between pixels, where
+    /// they need not be smooth.
+    pub plain: Option<Plain>,
     bounds: Rect,
     pub offset: Point,
     /// The area covered on screen.
@@ -98,6 +108,7 @@ impl Part {
             bounds,
             drawing,
             solid: None,
+            plain: None,
             offset: Point::ZERO,
             visible: Rect::ZERO,
         }
@@ -116,13 +127,28 @@ impl Part {
             .is_some_and(|solid| solid.translate(self.offset).covers(area))
     }
 
+    /// The plain rectangle it looks like where it is now, if it does.
+    pub fn plain_on_screen(&self, scale: f32) -> Option<Plain> {
+        /// In pixels, too little to change a colour.
+        const TOLERANCE: f32 = 1.0 / 512.0;
+        let Plain { rect, color } = self.plain?;
+        let rect = rect.translate(self.offset);
+        let edges = [rect.x(), rect.y(), rect.right(), rect.bottom()];
+        let is_whole = |v: f32| (v - v.round()).abs() <= TOLERANCE;
+        edges
+            .iter()
+            .all(|v| is_whole(v * scale))
+            .then_some(Plain { rect, color })
+    }
+
     pub fn place(&mut self, at: &Placement, scale: f32) {
         // Text stays on whole pixels, or it would blur while it moves.
         self.offset = match self.drawing {
             Drawing::Text(_) => snap(at.offset, scale),
             Drawing::Mesh(_) | Drawing::Box(_) => at.offset,
         };
-        let bounds = self.bounds.translate(self.offset);
+        let plain = self.plain_on_screen(scale).map(|plain| plain.rect);
+        let bounds = plain.unwrap_or_else(|| self.bounds.translate(self.offset));
         self.visible = bounds.intersection(&at.clip).unwrap_or_default();
     }
 }

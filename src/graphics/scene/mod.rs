@@ -23,7 +23,7 @@ use crate::text;
 use crate::theme::Theme;
 use crate::tree::{NodeId, Tree};
 
-pub(crate) use self::part::{Drawing, Painted, Part, TextRun};
+pub(crate) use self::part::{Drawing, Painted, Part, Plain, TextRun};
 
 pub(crate) struct Scene {
     pub images: Images,
@@ -126,7 +126,12 @@ impl Scene {
                     }
                     batches.marks.push(part.visible);
                     match &part.drawing {
-                        Drawing::Mesh(mesh) => batches.push(clip, mesh, offset, opacity),
+                        Drawing::Mesh(mesh) => match part.plain_on_screen(self.scale) {
+                            Some(Plain { rect, color }) => {
+                                batches.push_plain(clip, rect, color.faded(opacity));
+                            }
+                            None => batches.push(clip, mesh, offset, opacity),
+                        },
                         Drawing::Box(shape) => batches.push_box(clip, shape, offset, opacity),
                         Drawing::Text(run) => {
                             let color = run.color.faded(opacity);
@@ -282,6 +287,26 @@ mod tests {
                 .any(|r| r.contains(Point::new(5.0, y)))
         };
         assert!(reaches(5.0) && reaches(105.0), "{damage:?}");
+    }
+
+    #[test]
+    fn a_box_on_whole_pixels_has_no_smooth_edges() {
+        let at = signal(Point::ZERO);
+        let root = view! {
+            Stack(size: 400) {
+                Stack(translate: at, width: 200, height: 1, background: Color::BLACK)
+            }
+        };
+        let mut scene = scene(root.node());
+        let corners = |scene: &Scene| {
+            let mut batches = Batches::default();
+            with_tree(|t| scene.draw(t, scene.viewport(), &mut batches));
+            batches.vertices.len()
+        };
+        assert_eq!(corners(&scene), 4);
+        at.set(Point::new(0.0, 0.5));
+        frame(&mut scene);
+        assert!(corners(&scene) > 4);
     }
 
     #[test]

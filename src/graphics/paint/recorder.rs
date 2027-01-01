@@ -4,7 +4,7 @@ use crate::color::Color;
 use crate::geometry::{Corners, Insets, Point, Rect};
 use crate::graphics::batch::RoundBox;
 use crate::graphics::mesh::{ATLAS, Fill, Mesh, TextureId};
-use crate::graphics::scene::{Drawing, Part, TextRun};
+use crate::graphics::scene::{Drawing, Part, Plain, TextRun};
 use crate::graphics::shape::{Ring, add_box, add_masked_box, filled};
 use crate::text::{self, GlyphBox, TextLayout};
 
@@ -89,6 +89,12 @@ impl Recorder {
                 add_masked_box(mesh, rect, corner, scale, color.into());
             }),
             None => self.box_mesh(rect, corners, &filled(1.0 / scale), color),
+        }
+        if corners.is_zero()
+            && let Some(part) = self.parts.last_mut()
+        {
+            let color = color.into();
+            part.plain = Some(Plain { rect, color });
         }
     }
 
