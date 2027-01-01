@@ -45,14 +45,7 @@ impl Scope {
 
     /// Runs `f` with this scope as the owner and without dependency tracking.
     pub fn run<R>(&self, f: impl FnOnce() -> R) -> R {
-        with_runtime(|rt| {
-            let prev_owner = rt.owner.replace(Some(self.id));
-            let prev_observer = rt.observer.replace(None);
-            let out = f();
-            rt.owner.set(prev_owner);
-            rt.observer.set(prev_observer);
-            out
-        })
+        with_runtime(|rt| rt.within(Some(self.id), None, f))
     }
 
     /// Frees the scope and everything it owns, running its cleanups.

@@ -91,6 +91,20 @@ impl Runtime {
         id
     }
 
+    /// Runs `f` with these in charge of what it creates and what it reads.
+    pub fn within<R>(
+        &self,
+        owner: Option<ScopeId>,
+        observer: Option<EffectId>,
+        f: impl FnOnce() -> R,
+    ) -> R {
+        let before = (self.owner.replace(owner), self.observer.replace(observer));
+        let out = f();
+        self.owner.set(before.0);
+        self.observer.set(before.1);
+        out
+    }
+
     pub fn track(&self, signal: SignalId) {
         let Some(id) = self.observer.get() else {
             return;
@@ -139,12 +153,9 @@ impl Runtime {
         if self.flushing.replace(true) {
             return;
         }
-        loop {
-            let next = self.queue.borrow_mut().pop_front();
-            match next {
-                Some(id) => self.run_effect(id),
-                None => break,
-            }
+        let next = || self.queue.borrow_mut().pop_front();
+        while let Some(id) = next() {
+            self.run_effect(id);
         }
         self.flushing.set(false);
     }
@@ -173,11 +184,7 @@ impl Runtime {
         };
         self.dispose_contents(scope);
 
-        let prev_observer = self.observer.replace(Some(id));
-        let prev_owner = self.owner.replace(Some(scope));
-        run();
-        self.observer.set(prev_observer);
-        self.owner.set(prev_owner);
+        self.within(Some(scope), Some(id), &mut run);
 
         if let Some(e) = self.effects.borrow_mut().get_mut(id) {
             e.run = Some(run);
@@ -191,13 +198,14 @@ impl Runtime {
     /// Frees everything a scope owns but keeps the scope itself.
     pub fn dispose_contents(&self, id: ScopeId) {
         let slot = match self.scopes.borrow_mut().get_mut(id) {
-            Some(s) => ScopeSlot {
-                parent: s.parent,
-                children: std::mem::take(&mut s.children),
-                signals: std::mem::take(&mut s.signals),
-                effects: std::mem::take(&mut s.effects),
-                cleanups: std::mem::take(&mut s.cleanups),
-            },
+            Some(s) => {
+                let parent = s.parent;
+                let empty = ScopeSlot {
+                    parent,
+                    ..Default::default()
+                };
+                std::mem::replace(s, empty)
+            }
             None => return,
         };
         for cleanup in slot.cleanups {

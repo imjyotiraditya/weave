@@ -27,12 +27,7 @@ pub use self::signal::{Signal, signal};
 
 /// Runs `f` without recording the signals it reads.
 pub fn untrack<R>(f: impl FnOnce() -> R) -> R {
-    with_runtime(|rt| {
-        let prev = rt.observer.replace(None);
-        let out = f();
-        rt.observer.set(prev);
-        out
-    })
+    with_runtime(|rt| rt.within(rt.owner.get(), None, f))
 }
 
 /// Defers effects until `f` returns, so several writes cause one update.
