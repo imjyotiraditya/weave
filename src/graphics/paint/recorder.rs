@@ -100,12 +100,7 @@ impl Recorder {
 
     /// Notes that the last part hides what is below its box.
     pub fn mark_solid(&mut self, rect: Rect, corners: Corners) {
-        let c = corners.clamp(rect.size);
-        let radius = c
-            .top_start
-            .max(c.top_end)
-            .max(c.bottom_end)
-            .max(c.bottom_start);
+        let radius = corners.clamp(rect.size).largest();
         // The middle of a corner's arc is 0.29 radii from both sides.
         let inset = if radius > 0.0 {
             0.3 * radius + 1.0 / self.scale

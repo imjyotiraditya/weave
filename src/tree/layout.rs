@@ -52,7 +52,7 @@ fn place_popup(tree: &mut Tree, index: usize, viewport: Size, theme: &Theme) {
     let width = match width {
         Some(width) if !tree.nodes[content].layout_dirty => width,
         _ => {
-            let any = Constraints::loose(Size::new(f32::INFINITY, f32::INFINITY));
+            let any = Constraints::loose(Size::INFINITY);
             let width = measure(tree, content, any, theme).width.ceil();
             tree.popups[index].width = Some(width);
             width
@@ -83,7 +83,7 @@ fn place_popup(tree: &mut Tree, index: usize, viewport: Size, theme: &Theme) {
         false => left,
     };
     let x = x.min(viewport.width - width).max(0.0);
-    tree.nodes[content].offset = Point::new(x.round(), y.round());
+    tree.nodes[content].offset = Point::new(x, y).round();
     tree.mark_bounds(Some(content));
     place(tree, content, Point::ZERO, false);
 }
@@ -144,7 +144,7 @@ fn measure(tree: &mut Tree, id: NodeId, constraints: Constraints, theme: &Theme)
         let content = tree.nodes[id].element.measure(theme, inner.max);
         // Measuring may change what is drawn, such as where text wraps.
         tree.mark_paint(id);
-        own.constrain(pad(content, &style))
+        own.constrain(content.outset(style.padding))
     } else {
         match style.layout {
             Layout::Row => flex(tree, id, &style, own, first..placed, Axes(true), theme),
@@ -153,15 +153,12 @@ fn measure(tree: &mut Tree, id: NodeId, constraints: Constraints, theme: &Theme)
         }
     };
 
-    let content = Constraints::loose(Size::new(
-        size.width - style.padding.horizontal(),
-        size.height - style.padding.vertical(),
-    ));
+    let content = Constraints::loose(size.inset(style.padding));
     for i in placed..end {
         let child = tree.flow[i];
         measure(tree, child, content, theme);
         let at = tree.nodes[child].style.offset.unwrap_or_default();
-        tree.nodes[child].offset = Point::new(style.padding.left + at.x, style.padding.top + at.y);
+        tree.nodes[child].offset = style.padding.corner() + at;
     }
     if theme.right_to_left {
         for i in first..end {
@@ -194,13 +191,6 @@ fn push_children(tree: &mut Tree, id: NodeId, placed: bool) -> usize {
     tree.flow_children(id, placed, &mut flow);
     tree.flow = flow;
     tree.flow.len()
-}
-
-fn pad(content: Size, style: &Style) -> Size {
-    Size::new(
-        content.width + style.padding.horizontal(),
-        content.height + style.padding.vertical(),
-    )
 }
 
 /// Main- and cross-axis accessors for a row (`horizontal`) or column.
@@ -310,14 +300,9 @@ fn flex(
     let sizes = || tree.flow[flow.clone()].iter().map(|&c| tree.nodes[c].size);
     let content_main = sizes().map(|s| axes.main(s)).sum::<f32>() + gaps;
     let content_cross = sizes().map(|s| axes.cross(s)).fold(0.0, f32::max);
-    let size = own.constrain(pad(axes.size(content_main, content_cross), style));
-
-    let corner = Size::new(style.padding.left, style.padding.top);
-    let (padding_main, padding_cross) = (axes.main(corner), axes.cross(corner));
-    let inner_size = Size::new(
-        size.width - style.padding.horizontal(),
-        size.height - style.padding.vertical(),
-    );
+    let content_size = axes.size(content_main, content_cross).outset(style.padding);
+    let size = own.constrain(content_size);
+    let inner_size = size.inset(style.padding);
     let free = if style.scroll {
         0.0
     } else {
@@ -334,23 +319,20 @@ fn flex(
         Justify::SpaceEvenly => (free / (n + 1.0), free / (n + 1.0)),
     };
 
-    let mut pos = padding_main + start;
+    let corner = style.padding.corner();
+    let mut pos = start;
     for i in flow {
         let child = tree.flow[i];
         let s = tree.nodes[child].size;
         let cross_free = (axes.cross(inner_size) - axes.cross(s)).max(0.0);
-        let cross = padding_cross
-            + match child_align(tree, child, style.align) {
-                Align::Start | Align::Stretch => 0.0,
-                Align::Center => cross_free / 2.0,
-                Align::End => cross_free,
-            };
-        tree.nodes[child].offset = axes.point(pos.round(), cross.round());
+        let before = child_align(tree, child, style.align).share_before();
+        let at = corner + axes.point(pos, cross_free * before);
+        tree.nodes[child].offset = at.round();
         pos += axes.main(s) + style.gap + between;
     }
 
     if style.scroll {
-        tree.nodes[id].content_size = pad(axes.size(content_main, content_cross), style);
+        tree.nodes[id].content_size = content_size;
     }
     size
 }
@@ -377,23 +359,14 @@ fn stack(
         content.width = content.width.max(size.width);
         content.height = content.height.max(size.height);
     }
-    let size = own.constrain(pad(content, style));
-    let inner_size = Size::new(
-        size.width - style.padding.horizontal(),
-        size.height - style.padding.vertical(),
-    );
+    let size = own.constrain(content.outset(style.padding));
+    let inner_size = size.inset(style.padding);
     for i in flow {
         let child = tree.flow[i];
         let s = tree.nodes[child].size;
-        let k = match child_align(tree, child, style.align) {
-            Align::Start | Align::Stretch => 0.0,
-            Align::Center => 0.5,
-            Align::End => 1.0,
-        };
-        tree.nodes[child].offset = Point::new(
-            (style.padding.left + (inner_size.width - s.width) * k).round(),
-            (style.padding.top + (inner_size.height - s.height) * k).round(),
-        );
+        let before = child_align(tree, child, style.align).share_before();
+        let free = Point::new(inner_size.width - s.width, inner_size.height - s.height);
+        tree.nodes[child].offset = (style.padding.corner() + free * before).round();
     }
     size
 }

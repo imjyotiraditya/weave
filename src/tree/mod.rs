@@ -238,20 +238,18 @@ impl Tree {
 
     /// Marks `id` to be drawn again, and its ancestors to be searched for it.
     pub fn mark_paint(&mut self, id: NodeId) {
-        let Some(node) = self.nodes.get_mut(id) else {
-            return;
-        };
-        node.paint_dirty = true;
-        self.mark_ancestors(id);
+        if let Some(node) = self.nodes.get_mut(id) {
+            node.paint_dirty = true;
+            self.mark_ancestors(id);
+        }
     }
 
     /// Marks `id` to be shown elsewhere or at another strength.
     pub fn mark_placement(&mut self, id: NodeId) {
-        let Some(node) = self.nodes.get_mut(id) else {
-            return;
-        };
-        node.child_dirty = true;
-        self.mark_ancestors(id);
+        if let Some(node) = self.nodes.get_mut(id) {
+            node.child_dirty = true;
+            self.mark_ancestors(id);
+        }
     }
 
     fn mark_ancestors(&mut self, id: NodeId) {
@@ -294,26 +292,26 @@ impl Tree {
         }
     }
 
+    /// The node and everything around it, from the inside out.
+    pub fn around(&self, id: NodeId) -> impl Iterator<Item = (NodeId, &Node)> {
+        let node = |id| Some((id, self.nodes.get(id)?));
+        std::iter::successors(node(id), move |(_, inner)| node(inner.parent?))
+    }
+
     /// The node's top left corner in the window.
     pub fn screen_origin(&self, id: NodeId) -> Option<Point> {
         let node = self.nodes.get(id)?;
-        let mut origin = node.rect.origin + node.style.translate;
-        let mut next = node.parent;
-        while let Some(parent) = next.and_then(|p| self.nodes.get(p)) {
-            origin = origin + parent.style.translate - parent.scroll;
-            next = parent.parent;
-        }
-        Some(origin)
+        let origin = node.rect.origin + node.style.translate;
+        let parents = self.around(id).skip(1);
+        Some(parents.fold(origin, |at, (_, p)| at + p.style.translate - p.scroll))
     }
 
     /// The area of `id` in the window, or if it takes up no space, of the view
     /// it is written in.
-    pub fn area_of(&self, mut id: NodeId) -> Option<Rect> {
-        while self.nodes.get(id)?.style.layout == Layout::Contents {
-            id = self.nodes[id].parent?;
-        }
-        let origin = self.screen_origin(id)?;
-        Some(Rect::from_origin_size(origin, self.nodes[id].size))
+    pub fn area_of(&self, id: NodeId) -> Option<Rect> {
+        let mut around = self.around(id);
+        let (id, node) = around.find(|(_, n)| n.style.layout != Layout::Contents)?;
+        Some(Rect::from_origin_size(self.screen_origin(id)?, node.size))
     }
 
     /// The area the node and its descendants cover, before its own translation.

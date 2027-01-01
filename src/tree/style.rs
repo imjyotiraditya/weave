@@ -55,6 +55,17 @@ pub enum Align {
     Stretch,
 }
 
+impl Align {
+    /// How much of the free space comes before the child.
+    pub(crate) fn share_before(self) -> f32 {
+        match self {
+            Self::Start | Self::Stretch => 0.0,
+            Self::Center => 0.5,
+            Self::End => 1.0,
+        }
+    }
+}
+
 /// Distribution of free space along the layout axis.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Justify {

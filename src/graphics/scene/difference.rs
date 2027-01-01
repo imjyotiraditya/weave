@@ -72,13 +72,7 @@ fn add_part_difference(damage: &mut Region, old: &Part, new: &Part, clip: &Rect,
 /// Adds what differs between two boxes that look the same but for their size:
 /// the area around the sides that moved, as far in as the corners reach.
 fn add_moved_sides(damage: &mut Region, a: &RoundBox, b: &RoundBox, offset: Point, clip: &Rect) {
-    let c = &a.corners;
-    let reach = c
-        .top_start
-        .max(c.top_end)
-        .max(c.bottom_start)
-        .max(c.bottom_end)
-        + 1.0;
+    let reach = a.corners.largest() + 1.0;
     let all = a.rect.union(&b.rect);
     let across = |p: f32, q: f32| Rect::new(all.x(), p, all.width(), q - p);
     let along = |p: f32, q: f32| Rect::new(p, all.y(), q - p, all.height());

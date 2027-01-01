@@ -30,21 +30,24 @@ pub(crate) struct Focus {
 impl Tree {
     /// Gives the focus to `id`, or takes it away, before the next frame.
     pub fn request_focus(&mut self, id: NodeId, focused: bool) {
-        self.focus.request = Some(Request {
+        self.request(Request {
             id,
             focused,
             ring: false,
         });
-        self.frame_requested = true;
     }
 
     /// Like [`request_focus`](Self::request_focus), showing it if `ring`.
     pub fn return_focus(&mut self, id: NodeId, ring: bool) {
-        self.focus.request = Some(Request {
+        self.request(Request {
             id,
             focused: true,
             ring,
         });
+    }
+
+    fn request(&mut self, request: Request) {
+        self.focus.request = Some(request);
         self.frame_requested = true;
     }
 
@@ -105,13 +108,9 @@ impl Tree {
         };
         let whole = node.rect;
         let caret = self.caret(id).unwrap_or(whole);
-        let mut next = Some(id);
-        while let Some(parent) = next {
+        let scrolls = self.around(id).filter(|(_, node)| node.style.scroll);
+        for parent in Vec::from_iter(scrolls.map(|(id, _)| id)) {
             let node = &self.nodes[parent];
-            next = node.parent;
-            if !node.style.scroll {
-                continue;
-            }
             let fits = whole.height() <= node.size.height && whole.width() <= node.size.width;
             let rect = if fits && parent != id { whole } else { caret };
             let length = node.scroll_length(rect.size);
@@ -130,14 +129,7 @@ impl Tree {
 
     /// Whether `id` and everything around it is enabled.
     pub fn is_enabled(&self, id: NodeId) -> bool {
-        let mut next = Some(id);
-        while let Some(node) = next.and_then(|id| self.nodes.get(id)) {
-            if !node.style.enabled {
-                return false;
-            }
-            next = node.parent;
-        }
-        true
+        self.around(id).all(|(_, node)| node.style.enabled)
     }
 
     /// The focused node, unless it is disabled.

@@ -11,7 +11,7 @@ use std::time::Duration;
 use web_time::Instant;
 
 use crate::geometry::{Point, Rect, Size};
-use crate::tree::style::Layout;
+use crate::tree::style::{Layout, Style};
 use crate::tree::{Invalidate, Node, NodeId, Tree, assign, focus, with_tree};
 
 /// Distance a pointer may travel before a press becomes a scroll.
@@ -82,11 +82,9 @@ fn hover_target(tree: &mut Tree, pos: Point) -> Option<NodeId> {
     }
     tree.update_bounds();
     let told = |id, node: &Node| node.is_interactive() || tree.on_hover.contains_key(id);
-    let mut next = hit(tree, tree.root?, pos, Point::ZERO, &told);
-    while let Some(id) = next.filter(|&id| !tree.on_hover.contains_key(id)) {
-        next = tree.nodes[id].parent;
-    }
-    next
+    let mut around = tree.around(hit(tree, tree.root?, pos, Point::ZERO, &told)?);
+    let (id, _) = around.find(|(id, _)| tree.on_hover.contains_key(*id))?;
+    Some(id)
 }
 
 /// The topmost node under `pos` within `id` that is disabled or `wanted`. The
@@ -120,39 +118,18 @@ fn hit(
 }
 
 fn nearest_scroller(tree: &Tree, from: NodeId) -> Option<NodeId> {
-    let mut next = Some(from);
-    while let Some(id) = next {
-        let node = tree.nodes.get(id)?;
-        if node.style.scroll {
-            return Some(id);
-        }
-        next = node.parent;
-    }
-    None
-}
-
-fn is_horizontal(tree: &Tree, scroller: NodeId) -> bool {
-    tree.nodes
-        .get(scroller)
-        .is_some_and(|n| n.style.layout == Layout::Row)
+    let (id, _) = tree.around(from).find(|(_, node)| node.style.scroll)?;
+    Some(id)
 }
 
 /// Scrolls by `delta` what is around `from` and scrolls that way: the nearest
 /// that is not at its end. Returns it, or the nearest if all are.
 fn scroll_nearest(tree: &mut Tree, from: NodeId, horizontal: bool, delta: Point) -> Option<NodeId> {
-    let mut nearest = None;
-    let mut next = nearest_scroller(tree, from);
-    while let Some(id) = next {
-        if is_horizontal(tree, id) == horizontal {
-            if scroll_by(tree, id, delta) {
-                return Some(id);
-            }
-            nearest = nearest.or(Some(id));
-        }
-        let parent = tree.nodes[id].parent;
-        next = parent.and_then(|parent| nearest_scroller(tree, parent));
-    }
-    nearest
+    let fits = |s: &Style| s.scroll && (s.layout == Layout::Row) == horizontal;
+    let fitting = tree.around(from).filter(|(_, node)| fits(&node.style));
+    let fitting = Vec::from_iter(fitting.map(|(id, _)| id));
+    let moved = fitting.iter().find(|&&id| scroll_by(tree, id, delta));
+    moved.or(fitting.first()).copied()
 }
 
 /// Scrolls `id` by `delta` along its axis; returns whether it moved.

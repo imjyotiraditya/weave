@@ -44,6 +44,10 @@ impl Point {
     }
 
     /// The same direction with length 1, or zero for a zero offset.
+    pub(crate) fn round(self) -> Self {
+        Self::new(self.x.round(), self.y.round())
+    }
+
     pub(crate) fn normalized(self) -> Self {
         self * (1.0 / self.length().max(f32::MIN_POSITIVE))
     }
@@ -96,6 +100,22 @@ impl Size {
     /// A size of this width and height.
     pub const fn new(width: f32, height: f32) -> Self {
         Self { width, height }
+    }
+
+    /// What is left inside `insets`.
+    pub(crate) fn inset(self, insets: Insets) -> Self {
+        Self::new(
+            (self.width - insets.horizontal()).max(0.0),
+            (self.height - insets.vertical()).max(0.0),
+        )
+    }
+
+    /// The size with `insets` around it.
+    pub(crate) fn outset(self, insets: Insets) -> Self {
+        Self::new(
+            self.width + insets.horizontal(),
+            self.height + insets.vertical(),
+        )
     }
 }
 
@@ -207,12 +227,8 @@ impl Rect {
 
     /// Shrinks the rectangle by `insets` on each side.
     pub fn inset(&self, insets: Insets) -> Self {
-        Self::new(
-            self.x() + insets.left,
-            self.y() + insets.top,
-            (self.width() - insets.horizontal()).max(0.0),
-            (self.height() - insets.vertical()).max(0.0),
-        )
+        let origin = self.origin + insets.corner();
+        Self::from_origin_size(origin, self.size.inset(insets))
     }
 
     /// Grows the rectangle by `by` on each side. An empty rectangle stays empty.
@@ -328,6 +344,11 @@ impl Insets {
         }
     }
 
+    /// From the top left corner of a box to that of its content.
+    pub(crate) fn corner(&self) -> Point {
+        Point::new(self.left, self.top)
+    }
+
     /// Left and right together.
     pub fn horizontal(&self) -> f32 {
         self.left + self.right
@@ -369,6 +390,12 @@ impl Corners {
     /// Whether every corner is square.
     pub fn is_zero(&self) -> bool {
         *self == Self::ZERO
+    }
+
+    /// The radius of the roundest corner.
+    pub(crate) fn largest(&self) -> f32 {
+        let top = self.top_start.max(self.top_end);
+        top.max(self.bottom_start).max(self.bottom_end)
     }
 
     pub(crate) fn mirrored(self) -> Self {
@@ -440,16 +467,9 @@ impl Constraints {
 
     /// The constraints left for content inside `insets`.
     pub fn deflate(&self, insets: Insets) -> Self {
-        let shrink = |v: f32, by: f32| (v - by).max(0.0);
         Self {
-            min: Size::new(
-                shrink(self.min.width, insets.horizontal()),
-                shrink(self.min.height, insets.vertical()),
-            ),
-            max: Size::new(
-                shrink(self.max.width, insets.horizontal()),
-                shrink(self.max.height, insets.vertical()),
-            ),
+            min: self.min.inset(insets),
+            max: self.max.inset(insets),
         }
     }
 }

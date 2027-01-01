@@ -207,16 +207,8 @@ impl PaintContext<'_> {
     ) -> Rect {
         let layout = layout_text(text, font, f32::INFINITY, None);
         let (width, capitals) = (layout.size.width, &layout.capitals);
-        let left = match anchor.x {
-            Align::Start | Align::Stretch => 0.0,
-            Align::Center => width / 2.0,
-            Align::End => width,
-        };
-        let top = match anchor.y {
-            Align::Start | Align::Stretch => capitals.start,
-            Align::Center => (capitals.start + capitals.end) / 2.0,
-            Align::End => capitals.end,
-        };
+        let left = width * anchor.x.share_before();
+        let top = capitals.start + (capitals.end - capitals.start) * anchor.y.share_before();
         let origin = at - Point::new(left, top);
         self.recorder.text(&layout, origin, color);
         Rect::from_origin_size(origin, layout.size)
