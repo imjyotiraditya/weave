@@ -15,6 +15,7 @@ use self::painter::NodePainter;
 use self::part::{Placement, glyph_rect};
 use super::batch::Batches;
 use super::image::Images;
+use super::mesh::{ATLAS, TextureId, Upload};
 use super::paint::Recorder;
 use super::region::Region;
 use crate::color::{Color, Premultiplied};
@@ -55,6 +56,12 @@ impl Scene {
 
     pub fn viewport(&self) -> Rect {
         self.viewport
+    }
+
+    /// The textures to create or to change, for glyphs and for images.
+    pub fn take_uploads(&mut self) -> impl Iterator<Item = (TextureId, Upload)> + use<> {
+        let glyphs = text::take_upload().map(|upload| (ATLAS, upload));
+        glyphs.into_iter().chain(self.images.take_pending())
     }
 
     pub fn background(&self) -> Premultiplied {

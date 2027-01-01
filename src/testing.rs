@@ -27,7 +27,6 @@ use crate::app::{advance, clipboard};
 use crate::geometry::{Point, Rect, Size};
 use crate::graphics::batch::Batches;
 use crate::graphics::image::Images;
-use crate::graphics::mesh::ATLAS;
 use crate::graphics::raster::{Raster, Target, Used, UsedHistory, to_rgba};
 use crate::graphics::region::{History, Region};
 use crate::graphics::scene::Scene;
@@ -262,10 +261,8 @@ impl TestWindow {
     }
 
     fn take_textures(&mut self) -> usize {
-        let glyphs = text::take_upload().map(|upload| (ATLAS, upload));
-        let images = self.scene.images.take_pending();
         let mut bytes = 0;
-        for (id, upload) in glyphs.into_iter().chain(images) {
+        for (id, upload) in self.scene.take_uploads() {
             bytes += upload.bytes();
             if !self.buffers.is_empty() {
                 self.raster.set_texture(id, &upload);

@@ -43,11 +43,12 @@ impl Point {
         self.x * other.y - other.x * self.y
     }
 
-    /// The same direction with length 1, or zero for a zero offset.
+    /// The nearest whole numbers.
     pub(crate) fn round(self) -> Self {
         Self::new(self.x.round(), self.y.round())
     }
 
+    /// The same direction with length 1, or zero for a zero offset.
     pub(crate) fn normalized(self) -> Self {
         self * (1.0 / self.length().max(f32::MIN_POSITIVE))
     }

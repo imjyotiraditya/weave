@@ -20,7 +20,7 @@ use wayland_protocols::wp::text_input::zv1::client::zwp_text_input_manager_v1::Z
 use wayland_protocols::wp::text_input::zv1::client::zwp_text_input_v1::{
     self, ContentHint, ContentPurpose, ZwpTextInputV1,
 };
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use winit::keyboard::{Key, NamedKey};
 use winit::raw_window_handle::{
     HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle,
 };
@@ -283,10 +283,8 @@ impl Dispatch<ZwpTextInputV1, ()> for Reader {
                         with_tree(|t| t.frame_requested |= !pressed);
                         send_key(&KeyEvent {
                             key: Key::Named(key),
-                            text: String::new(),
                             pressed,
-                            repeat: false,
-                            modifiers: ModifiersState::empty(),
+                            ..KeyEvent::composed(String::new())
                         });
                     });
                 }

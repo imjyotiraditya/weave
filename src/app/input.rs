@@ -262,17 +262,13 @@ impl Input {
     /// Ends the interaction without a click or a fling.
     pub fn pointer_cancel(&mut self, pos: Point) {
         self.cancel_press(pos);
-        self.trail.clear();
-        self.scroller = None;
-        self.scrolling = false;
+        self.let_go();
     }
 
     pub fn pointer_up(&mut self, pos: Point) {
-        let velocity = self.velocity();
-        self.trail.clear();
         if self.scrolling {
             if let Some(s) = self.scroller
-                && let Some(velocity) = velocity
+                && let Some(velocity) = self.velocity()
             {
                 self.flings.push((s, velocity));
                 with_tree(|t| t.frame_requested = true);
@@ -291,9 +287,15 @@ impl Input {
                 on_click();
             }
         }
+        self.let_go();
+    }
+
+    /// Forgets what the pointer was doing.
+    fn let_go(&mut self) {
         self.captured = None;
         self.scroller = None;
         self.scrolling = false;
+        self.trail.clear();
     }
 
     /// How fast content follows the pointer, unless that rests.
@@ -330,17 +332,14 @@ impl Input {
             return !self.flings.is_empty();
         }
         let decay = (-FLING_FRICTION * dt).exp();
-        self.flings = with_tree(|t| {
-            std::mem::take(&mut self.flings)
-                .into_iter()
-                .filter_map(|(id, v)| {
-                    let moved = scroll_by(t, id, Point::new(v.x * dt, v.y * dt));
-                    let v = Point::new(v.x * decay, v.y * decay);
-                    let speed = v.x.hypot(v.y);
-                    (moved && speed > FLING_MIN_SPEED).then_some((id, v))
-                })
-                .collect()
-        });
+        let flings = std::mem::take(&mut self.flings);
+        for (id, velocity) in flings {
+            let moved = with_tree(|t| scroll_by(t, id, velocity * dt));
+            let velocity = velocity * decay;
+            if moved && velocity.length() > FLING_MIN_SPEED {
+                self.flings.push((id, velocity));
+            }
+        }
         !self.flings.is_empty()
     }
 }

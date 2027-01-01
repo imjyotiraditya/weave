@@ -28,7 +28,6 @@ use crate::graphics::backend::{self, Backend, Presented};
 use crate::graphics::batch::Batches;
 use crate::graphics::drawn::Drawn;
 use crate::graphics::image::Images;
-use crate::graphics::mesh::ATLAS;
 use crate::graphics::region::Region;
 use crate::graphics::scene::Scene;
 use crate::text;
@@ -229,9 +228,7 @@ impl Screen {
     }
 
     fn upload_textures(&mut self) -> Result<(), Error> {
-        let glyphs = text::take_upload().map(|upload| (ATLAS, upload));
-        let images = self.scene.images.take_pending();
-        for (id, upload) in glyphs.into_iter().chain(images) {
+        for (id, upload) in self.scene.take_uploads() {
             self.backend.set_texture(id, &upload)?;
         }
         for id in self.scene.images.take_freed() {

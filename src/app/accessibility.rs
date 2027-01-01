@@ -241,11 +241,7 @@ impl Teller<'_> {
         } else if let Some(slider) = node.element.downcast_ref::<SliderElement>() {
             about_slider(slider)
         } else if let Some(progress) = node.element.downcast_ref::<ProgressElement>() {
-            let mut about = Node::new(Role::ProgressIndicator);
-            about.set_numeric_value(progress.value.into());
-            about.set_min_numeric_value(0.0);
-            about.set_max_numeric_value(1.0);
-            about
+            about_share(Role::ProgressIndicator, progress.value)
         } else if let Some(kind) = meaning.and_then(|meaning| meaning.kind) {
             match kind {
                 Kind::CheckBox => Node::new(Role::CheckBox),
@@ -305,11 +301,17 @@ fn bounds(area: crate::geometry::Rect) -> Rect {
     }
 }
 
-fn about_slider(slider: &SliderElement) -> Node {
-    let mut about = Node::new(Role::Slider);
-    about.set_numeric_value(slider.value.into());
+/// Something that shows a value from 0 to 1.
+fn about_share(role: Role, value: f32) -> Node {
+    let mut about = Node::new(role);
+    about.set_numeric_value(value.into());
     about.set_min_numeric_value(0.0);
     about.set_max_numeric_value(1.0);
+    about
+}
+
+fn about_slider(slider: &SliderElement) -> Node {
+    let mut about = about_share(Role::Slider, slider.value);
     about.set_numeric_value_step(SliderElement::STEP.into());
     about.add_action(Action::Increment);
     about.add_action(Action::Decrement);
