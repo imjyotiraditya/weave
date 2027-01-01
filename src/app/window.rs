@@ -310,13 +310,16 @@ impl Screen {
 
     /// Time between frames, unless waiting for the display sets the rate.
     pub fn frame_interval(&self, max_fps: Option<f32>) -> Option<Duration> {
+        let waits = self.vsync && self.backend.waits_for_display();
+        if waits && max_fps.is_none() {
+            return None;
+        }
         let display = self
             .window
             .current_monitor()
             .and_then(|m| m.refresh_rate_millihertz())
             .map_or(USUAL_RATE, |mhz| mhz as f32 / 1000.0);
         let fps = max_fps.map_or(display, |max| max.min(display));
-        let waits = self.vsync && self.backend.waits_for_display();
         let limited = !waits || fps < display - 1.0;
         limited.then(|| Duration::from_secs_f32(1.0 / fps))
     }

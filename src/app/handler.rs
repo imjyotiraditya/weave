@@ -174,6 +174,26 @@ impl Handler {
         }
     }
 
+    /// When the next frame can be drawn, if one is needed.
+    fn frame_due(&mut self) -> Option<Instant> {
+        self.wants_frame |= with_tree(|t| std::mem::take(&mut t.frame_requested));
+        let shows = self.screen.is_some() && !self.hidden;
+        (shows && self.wants_frame).then(|| self.next_frame.unwrap_or_else(Instant::now))
+    }
+
+    /// Draws a frame, or asks the window system to say when.
+    fn start_frame(&mut self, event_loop: &ActiveEventLoop) {
+        self.wants_frame = false;
+        self.asked = true;
+        // Windows has nothing to say about it, and its message takes time.
+        if cfg!(windows) {
+            self.frame(event_loop);
+            exit_if_asked(event_loop);
+        } else if let Some(screen) = &self.screen {
+            screen.window.request_redraw();
+        }
+    }
+
     fn restore(&mut self, event_loop: &ActiveEventLoop) {
         log::warn!("the GPU was reset; starting again on it");
         match self.screen.take().map(Screen::restore) {
@@ -190,8 +210,7 @@ fn has_no_size(screen: &Screen) -> bool {
     size.width == 0 || size.height == 0
 }
 
-/// Called after each event, not in `about_to_wait`: from there Windows would
-/// notice only when the next event arrives.
+/// Called after each event and each frame.
 fn exit_if_asked(event_loop: &ActiveEventLoop) {
     if QUIT.get() {
         event_loop.exit();
@@ -248,27 +267,19 @@ impl ApplicationHandler<Wake> for Handler {
         exit_if_asked(event_loop);
     }
 
-    /// Asks for a frame if one is needed, now or when the frame rate limit
-    /// allows it, and sleeps until something is due.
+    /// Starts a frame if one is needed and the frame rate limit allows it, and
+    /// sleeps until something is due.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        self.wants_frame |= with_tree(|t| std::mem::take(&mut t.frame_requested));
-        let mut wake_at = timer::next_due();
-        if let Some(screen) = &self.screen
-            && self.wants_frame
-            && !self.hidden
-        {
-            match self.next_frame {
-                Some(due) if due > Instant::now() => {
-                    wake_at = Some(wake_at.map_or(due, |at| at.min(due)));
-                }
-                _ => {
-                    self.wants_frame = false;
-                    self.asked = true;
-                    screen.window.request_redraw();
-                }
-            }
+        if self.frame_due().is_some_and(|due| due <= Instant::now()) {
+            self.start_frame(event_loop);
         }
-        event_loop.set_control_flow(wake_at.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+        let next = if event_loop.exiting() {
+            // Otherwise it would end only when the next event arrives.
+            Some(Instant::now())
+        } else {
+            self.frame_due().into_iter().chain(timer::next_due()).min()
+        };
+        event_loop.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 
     fn exiting(&mut self, _: &ActiveEventLoop) {
