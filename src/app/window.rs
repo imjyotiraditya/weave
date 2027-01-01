@@ -26,6 +26,7 @@ use crate::error::Error;
 use crate::geometry::{Point, Size};
 use crate::graphics::backend::{self, Backend, Presented};
 use crate::graphics::batch::Batches;
+use crate::graphics::drawn::Drawn;
 use crate::graphics::image::Images;
 use crate::graphics::mesh::ATLAS;
 use crate::graphics::region::Region;
@@ -47,6 +48,7 @@ pub(crate) struct Screen {
     pub window: Rc<Window>,
     scene: Scene,
     batches: Batches,
+    drawn: Drawn,
     outlines: Outlines,
     size: [u32; 2],
     scale: f32,
@@ -122,6 +124,7 @@ impl Screen {
         let mut screen = Self {
             scene: scene(&*backend),
             batches: Batches::new(backend.draws_shapes()),
+            drawn: Drawn::default(),
             outlines: Outlines::default(),
             backend,
             #[cfg(feature = "accessibility")]
@@ -196,12 +199,28 @@ impl Screen {
         }
         let stale = self.backend.begin(&damage)?;
         self.batches.reset();
+        let background = self.scene.background();
+        let whole = stale.covers_window(self.size);
+        let age = self.backend.paints_over().filter(|_| whole);
+        let marks = age.and_then(|age| {
+            let window = self.scene.viewport();
+            self.drawn.marks(age, background, window)
+        });
         for rect in stale.rects() {
             let rect = rect.scale(1.0 / self.scale);
+            match marks {
+                Some(marks) => self.batches.paint_over(rect, marks, background, self.scale),
+                None => self.batches.clear(rect),
+            }
             self.scene.draw(tree, rect, &mut self.batches);
             self.outlines.draw(rect, self.scale, now, &mut self.batches);
         }
-        self.backend.draw(&self.batches, self.scene.background())?;
+        self.backend.draw(&self.batches, background)?;
+        if whole {
+            self.drawn.add_whole(&mut self.batches, background);
+        } else {
+            self.drawn.add_part();
+        }
         Ok(Some(if exposed {
             Region::of_window(self.size)
         } else {

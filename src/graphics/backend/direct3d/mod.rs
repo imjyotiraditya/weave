@@ -111,6 +111,12 @@ impl Direct3d {
         Ok(())
     }
 
+    /// How many frames ago the buffer was drawn. A new one holds nothing until
+    /// its first turn is over.
+    fn age(&self) -> u32 {
+        if self.shown < BUFFERS { 0 } else { BUFFERS }
+    }
+
     fn show(&self, changed: &Region) -> WindowsResult<()> {
         let mut rects = Vec::from_iter(changed.rects().iter().map(|r| RECT {
             left: r.x() as i32,
@@ -206,12 +212,14 @@ impl Backend for Direct3d {
     }
 
     fn begin(&mut self, damage: &Region) -> Result<Region, Error> {
-        // A new buffer holds nothing until its first turn is over.
-        let age = if self.shown < BUFFERS { 0 } else { BUFFERS };
-        let stale = self.history.stale(*damage, age);
+        let stale = self.history.stale(*damage, self.age());
         // Clearing a whole buffer costs next to nothing, unlike most of one.
         let part = stale.filter(|area| !area.is_most_of(self.size));
         Ok(part.unwrap_or_else(|| Region::of_window(self.size)))
+    }
+
+    fn paints_over(&self) -> Option<u32> {
+        Some(self.age())
     }
 
     fn draw(&mut self, batches: &Batches, background: Premultiplied) -> Result<(), Error> {

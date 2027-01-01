@@ -186,6 +186,10 @@ impl Rect {
         )
     }
 
+    pub(crate) fn area(&self) -> f32 {
+        self.width() * self.height()
+    }
+
     /// Whether it has no area.
     pub fn is_empty(&self) -> bool {
         self.size.width <= 0.0 || self.size.height <= 0.0

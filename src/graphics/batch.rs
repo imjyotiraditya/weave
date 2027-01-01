@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use super::mesh::{ATLAS, Mesh, TextureId, Vertex, atlas_uv};
+use super::mesh::{ATLAS, Mesh, TextureId, Vertex, WHITE, atlas_uv};
 use crate::color::Premultiplied;
 use crate::geometry::{Corners, Point, Rect};
 use crate::text::GlyphBox;
@@ -10,6 +10,9 @@ use crate::text::GlyphBox;
 /// Vertices that 16-bit indices can tell apart. Every GPU supports those, and
 /// they are half the size of 32-bit ones.
 const MAX_VERTICES: usize = 1 << 16;
+/// The triangles of a rectangle, whose corners go from left to right and then
+/// from top to bottom.
+const QUAD: [u16; 6] = [0, 1, 2, 2, 1, 3];
 
 #[derive(Debug)]
 pub(crate) enum Command {
@@ -62,8 +65,10 @@ pub(crate) struct Batches {
     pub indices: Vec<u16>,
     pub glyphs: Vec<GlyphBox>,
     pub commands: Vec<Command>,
+    /// Where anything but the background may show, in logical pixels.
+    pub marks: Vec<Rect>,
     /// How much of each was there before the area being drawn.
-    before: [usize; 4],
+    before: [usize; 5],
     keeps_text: bool,
 }
 
@@ -81,27 +86,55 @@ impl Batches {
         self.indices.clear();
         self.glyphs.clear();
         self.commands.clear();
+        self.marks.clear();
     }
 
-    /// Starts drawing an area.
+    /// Starts drawing an area by clearing it.
     pub fn clear(&mut self, area: Rect) {
         let covered = false;
         self.commands.push(Command::Clear { area, covered });
+        self.start();
+    }
+
+    /// Starts drawing an area that shows nothing but `color` outside of `marks`
+    /// by painting those over. What is drawn next can join the same call, so
+    /// this is not for a backend that draws boxes by itself.
+    pub fn paint_over(&mut self, area: Rect, marks: &[Rect], color: Premultiplied, scale: f32) {
+        self.start();
+        for mark in marks {
+            // Every pixel it touches.
+            let rect = mark.scale(scale).round_out().scale(1.0 / scale);
+            let first = self.make_room(area, ATLAS, [4, 6]) as u16;
+            let (left, top, right, bottom) = (rect.x(), rect.y(), rect.right(), rect.bottom());
+            let corners = [(left, top), (right, top), (left, bottom), (right, bottom)];
+            self.vertices.extend(corners.map(|(x, y)| Vertex {
+                pos: Point::new(x, y),
+                uv: WHITE,
+                color,
+            }));
+            self.indices.extend(QUAD.map(|i| first + i));
+        }
+    }
+
+    /// Remembers where the area being drawn begins.
+    fn start(&mut self) {
         self.before = [
             self.vertices.len(),
             self.indices.len(),
             self.glyphs.len(),
             self.commands.len(),
+            self.marks.len(),
         ];
     }
 
     /// Forgets what was drawn in the area so far: what comes next covers it.
     pub fn cover(&mut self) {
-        let [vertices, indices, glyphs, commands] = self.before;
+        let [vertices, indices, glyphs, commands, marks] = self.before;
         self.vertices.truncate(vertices);
         self.indices.truncate(indices);
         self.glyphs.truncate(glyphs);
         self.commands.truncate(commands);
+        self.marks.truncate(marks);
         if let Some(Command::Clear { covered, .. }) = self.commands.last_mut() {
             *covered = true;
         }
@@ -181,7 +214,7 @@ impl Batches {
                         color,
                     }),
                 );
-            self.indices.extend([0, 1, 2, 2, 1, 3].map(|i| first + i));
+            self.indices.extend(QUAD.map(|i| first + i));
         }
     }
 
@@ -262,6 +295,19 @@ mod tests {
         assert_eq!(batches.vertices[4].pos.x, 5.0);
         batches.push(Rect::new(0.0, 0.0, 9.0, 9.0), &square(), Point::ZERO, 1.0);
         assert_eq!(draws(&batches).len(), 2);
+    }
+
+    #[test]
+    fn painting_over_is_one_call_with_what_follows() {
+        let color = Premultiplied([0, 0, 0, 255]);
+        let mut batches = Batches::default();
+        batches.paint_over(CLIP, &[Rect::new(10.2, 10.0, 5.0, 5.0)], color, 2.0);
+        batches.push(CLIP, &square(), Point::ZERO, 1.0);
+        assert_eq!(draws(&batches).len(), 1);
+        assert_eq!(batches.vertices[0].pos, Point::new(10.0, 10.0));
+        assert_eq!(batches.vertices[3].pos, Point::new(15.5, 15.0));
+        batches.cover();
+        assert!(batches.vertices.is_empty() && batches.commands.is_empty());
     }
 
     #[test]

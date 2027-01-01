@@ -99,9 +99,8 @@ impl Scene {
         std::mem::take(&mut tree.damage)
     }
 
-    /// Collects what covers `area`, starting with the background.
+    /// Collects what covers `area`, which was cleared or painted over.
     pub fn draw(&self, tree: &Tree, area: Rect, batches: &mut Batches) {
-        batches.clear(area);
         if let Some(root) = tree.root {
             self.collect(tree, root, area, batches);
         }
@@ -125,6 +124,7 @@ impl Scene {
                     if opacity >= 1.0 && placement.clip.covers(&area) && part.hides(&area) {
                         batches.cover();
                     }
+                    batches.marks.push(part.visible);
                     match &part.drawing {
                         Drawing::Mesh(mesh) => batches.push(clip, mesh, offset, opacity),
                         Drawing::Box(shape) => batches.push_box(clip, shape, offset, opacity),

@@ -281,6 +281,7 @@ impl TestWindow {
         self.batches.reset();
         for rect in area.rects() {
             let rect = rect.scale(1.0 / self.scale);
+            self.batches.clear(rect);
             with_tree(|t| self.scene.draw(t, rect, &mut self.batches));
         }
     }

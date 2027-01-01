@@ -23,18 +23,14 @@ pub(crate) struct Region {
     len: usize,
 }
 
-fn area(r: &Rect) -> f32 {
-    r.width() * r.height()
-}
-
 /// Whether splitting `rect` further would save nothing.
 pub(crate) fn is_small(rect: &Rect) -> bool {
-    area(rect) <= SLACK
+    rect.area() <= SLACK
 }
 
 /// Area a merged rectangle covers beyond the two it replaces.
 fn waste(a: &Rect, b: &Rect) -> f32 {
-    area(&a.union(b)) - area(a) - area(b)
+    a.union(b).area() - a.area() - b.area()
 }
 
 impl Region {
@@ -52,10 +48,16 @@ impl Region {
         &self.rects[..self.len]
     }
 
+    /// Whether it is all of a window of this size.
+    pub fn covers_window(&self, size: [u32; 2]) -> bool {
+        let window = Self::of_window(size);
+        self.rects().iter().any(|r| r.covers(&window.rects[0]))
+    }
+
     /// Whether it is at least half of a window of this size.
     #[cfg(all(feature = "gpu", not(target_family = "wasm")))]
     pub fn is_most_of(&self, [width, height]: [u32; 2]) -> bool {
-        2.0 * self.rects().iter().map(area).sum::<f32>() >= width as f32 * height as f32
+        2.0 * self.rects().iter().map(Rect::area).sum::<f32>() >= width as f32 * height as f32
     }
 
     /// Removes a rectangle and puts the last one in its place.

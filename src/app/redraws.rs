@@ -77,6 +77,7 @@ impl Outlines {
                 let fill = Fill::solid(color);
                 add_box(&mut mesh, rect, Corners::default(), &rings, scale, fill);
                 batches.push(area, &mesh, Point::ZERO, left.clamp(0.0, 1.0));
+                batches.marks.push(rect);
             }
         }
     }

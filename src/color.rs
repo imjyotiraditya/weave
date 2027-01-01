@@ -105,6 +105,10 @@ pub(crate) struct Premultiplied(pub [u8; 4]);
 impl Premultiplied {
     pub const TRANSPARENT: Self = Self([0; 4]);
 
+    pub fn is_opaque(self) -> bool {
+        self.0[3] == u8::MAX
+    }
+
     /// The same colour at `opacity`, from 0.0 to 1.0.
     pub fn faded(self, opacity: f32) -> Self {
         if opacity >= 1.0 {

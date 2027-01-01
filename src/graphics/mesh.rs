@@ -14,7 +14,7 @@ pub(crate) const ATLAS: TextureId = TextureId(0);
 pub(crate) const ATLAS_STEPS: i16 = 8;
 
 /// The middle of the white corner.
-const WHITE: [i16; 2] = [ATLAS_STEPS; 2];
+pub(crate) const WHITE: [i16; 2] = [ATLAS_STEPS; 2];
 
 /// The far side of an image. Positions beyond it show the pixels at the edge.
 pub(crate) const FAR_SIDE: i16 = 1 << 14;

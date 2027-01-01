@@ -6,6 +6,7 @@
 
 pub mod backend;
 pub mod batch;
+pub mod drawn;
 pub mod image;
 pub mod mesh;
 pub mod paint;

@@ -80,6 +80,12 @@ pub(crate) trait Backend {
     /// has to be drawn: also what changed while the buffer was not in use.
     fn begin(&mut self, damage: &Region) -> Result<Region, Error>;
 
+    /// How many frames ago the buffer was last drawn, if painting over what it
+    /// shows can cost less than clearing it. Call it after `begin`.
+    fn paints_over(&self) -> Option<u32> {
+        None
+    }
+
     fn draw(&mut self, batches: &Batches, background: Premultiplied) -> Result<(), Error>;
 
     /// The drawn frame as RGBA rows, top row first. Call it before `present`.
