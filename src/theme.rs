@@ -461,6 +461,16 @@ impl Theme {
         self
     }
 
+    /// Turns a share of a width, counted from where text starts, into one counted
+    /// from the left, and the other way round.
+    pub(crate) fn share_from_left(&self, share: f32) -> f32 {
+        if self.right_to_left {
+            1.0 - share
+        } else {
+            share
+        }
+    }
+
     /// The font for `style`.
     pub(crate) fn font(&self, style: TextStyle) -> Font {
         let token = self.typography.get(style.role);

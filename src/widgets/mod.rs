@@ -40,10 +40,21 @@ pub(crate) use {
 };
 
 use crate::color::Color;
+use crate::geometry::Size;
 use crate::theme::Theme;
 
 /// Large enough to make any shape fully round once clamped to its size.
 const ROUND: f32 = 1.0e4;
+
+/// The width of a widget that fills what it is given, or a useful one where that
+/// has no end.
+fn full_width(available: Size) -> f32 {
+    if available.width.is_finite() {
+        available.width
+    } else {
+        200.0
+    }
+}
 
 /// `color` stepped toward the ink by the highlight opacity, for elements
 /// that draw their own fill.

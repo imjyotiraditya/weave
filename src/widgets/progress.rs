@@ -5,10 +5,11 @@ use crate::geometry::{Rect, Size};
 use crate::graphics::paint::PaintContext;
 use crate::theme::Theme;
 use crate::tree::element::Element;
-use crate::tree::style::{Length, Style};
-use crate::tree::{Invalidate, Tree, assign, bind_element};
-use crate::views::{IntoProp, Styled, node_widget};
+use crate::tree::style::Length;
+use crate::tree::{Tree, assign};
+use crate::views::{IntoProp, Styled, element_props, node_widget};
 
+#[derive(Default)]
 pub(crate) struct ProgressElement {
     /// From 0.0 to 1.0.
     pub value: f32,
@@ -49,28 +50,15 @@ node_widget!(
 impl Progress {
     /// A bar filled up to `value`, from 0 to 1.
     pub fn new(value: impl IntoProp<f32>) -> Self {
-        let element = ProgressElement {
-            value: 0.0,
-            color: None,
-        };
-        let node = Tree::create(Box::new(element), Style::default());
-        bind_element(
-            node,
-            value.into_prop(),
-            Invalidate::Paint,
-            |e: &mut ProgressElement, v| assign(&mut e.value, v.clamp(0.0, 1.0)),
-        );
-        Self { node }.width(Length::Fill)
+        let node = Tree::leaf(ProgressElement::default());
+        Self { node }.value(value).width(Length::Fill)
     }
+}
 
-    /// Colour of the part that is done. Defaults to the accent.
-    pub fn color(self, color: impl IntoProp<Color>) -> Self {
-        bind_element(
-            self.node,
-            color.into_prop(),
-            Invalidate::Paint,
-            |e: &mut ProgressElement, v| assign(&mut e.color, Some(v)),
-        );
-        self
+element_props! {
+    Progress, ProgressElement {
+        value: f32 => Paint, |e, v| assign(&mut e.value, v.clamp(0.0, 1.0));
+        /// Colour of the part that is done. Defaults to the accent.
+        pub color: Color => Paint, |e, v| assign(&mut e.color, Some(v));
     }
 }

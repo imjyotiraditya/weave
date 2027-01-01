@@ -1,7 +1,5 @@
 //! A choice among options in a list that opens.
 
-use std::rc::Rc;
-
 use crate::geometry::{Corners, Point};
 use crate::graphics::paint::PaintContext;
 use crate::reactive::{Signal, signal};
@@ -97,7 +95,8 @@ fn open_list<T: Copy + PartialEq + 'static>(
     let close = move || open.set(false);
     let width = with_tree(|t| t.nodes[field].size.width);
     let list = menu::list().min_width(width).node();
-    let layer = popup(Rc::new(close), list);
+    let layer = popup(list);
+    layer.on_close(close);
     let now = selected.get_untracked();
     for (value, label) in options.get_untracked() {
         let chosen = value == now;

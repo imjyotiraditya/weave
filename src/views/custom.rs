@@ -3,7 +3,6 @@
 use std::marker::PhantomData;
 
 use crate::tree::element::Element;
-use crate::tree::style::Style;
 use crate::tree::{Invalidate, NodeId, Tree, bind_element};
 use crate::views::{IntoProp, node_view};
 
@@ -19,7 +18,7 @@ impl<E: Element> Custom<E> {
     /// A view that `element` measures and draws.
     pub fn new(element: E) -> Self {
         Self {
-            node: Tree::create(Box::new(element), Style::default()),
+            node: Tree::leaf(element),
             _element: PhantomData,
         }
     }
@@ -31,7 +30,7 @@ impl<E: Element> Custom<E> {
         value: impl IntoProp<T>,
         apply: impl Fn(&mut E, T) -> bool + 'static,
     ) -> Self {
-        bind_element(self.node, value.into_prop(), Invalidate::Paint, apply);
+        bind_element(self.node, value, Invalidate::Paint, apply);
         self
     }
 
@@ -42,7 +41,7 @@ impl<E: Element> Custom<E> {
         value: impl IntoProp<T>,
         apply: impl Fn(&mut E, T) -> bool + 'static,
     ) -> Self {
-        bind_element(self.node, value.into_prop(), Invalidate::Layout, apply);
+        bind_element(self.node, value, Invalidate::Layout, apply);
         self
     }
 }

@@ -7,6 +7,7 @@ use crate::color::Color;
 use crate::geometry::{Corners, Insets, Point};
 use crate::reactive::{Signal, effect};
 use crate::theme::{TextRole, TextStyle};
+use crate::tree::Kind;
 use crate::tree::style::{Align, Border, Justify, Layout, Length};
 
 /// A property value: fixed, or computed from signals and kept up to date.
@@ -65,11 +66,17 @@ impl<T: Clone + 'static> IntoProp<T> for Signal<T> {
     }
 }
 
+/// Lets values be given for properties of their own type, or of another one that
+/// they are converted to.
 macro_rules! static_props {
-    ($($t:ty),* $(,)?) => {
-        $(impl IntoProp<$t> for $t {
+    ($($from:ty),* $(,)?) => {
+        static_props!($($from => $from, |v| v;)*);
+    };
+    ($($from:ty => $t:ty, |$v:ident| $value:expr;)*) => {
+        $(impl IntoProp<$t> for $from {
             fn into_prop(self) -> Prop<$t> {
-                Prop::Static(self)
+                let $v = self;
+                Prop::Static($value)
             }
         })*
     };
@@ -100,64 +107,18 @@ static_props!(
     (),
 );
 
-impl IntoProp<f32> for i32 {
-    fn into_prop(self) -> Prop<f32> {
-        Prop::Static(self as f32)
-    }
-}
-
-impl IntoProp<Length> for f32 {
-    fn into_prop(self) -> Prop<Length> {
-        Prop::Static(Length::Px(self))
-    }
-}
-
-impl IntoProp<Length> for i32 {
-    fn into_prop(self) -> Prop<Length> {
-        Prop::Static(Length::Px(self as f32))
-    }
-}
-
-impl IntoProp<Insets> for f32 {
-    fn into_prop(self) -> Prop<Insets> {
-        Prop::Static(Insets::all(self))
-    }
-}
-
-impl IntoProp<Insets> for i32 {
-    fn into_prop(self) -> Prop<Insets> {
-        Prop::Static(Insets::all(self as f32))
-    }
-}
-
-impl IntoProp<Corners> for i32 {
-    fn into_prop(self) -> Prop<Corners> {
-        Prop::Static(Corners::all(self as f32))
-    }
-}
-
-impl IntoProp<Corners> for f32 {
-    fn into_prop(self) -> Prop<Corners> {
-        Prop::Static(Corners::all(self))
-    }
-}
-
-impl IntoProp<TextStyle> for TextRole {
-    fn into_prop(self) -> Prop<TextStyle> {
-        Prop::Static(self.into())
-    }
-}
-
-impl IntoProp<String> for &str {
-    fn into_prop(self) -> Prop<String> {
-        Prop::Static(self.to_owned())
-    }
-}
-
-impl IntoProp<Option<Color>> for Color {
-    fn into_prop(self) -> Prop<Option<Color>> {
-        Prop::Static(Some(self))
-    }
+static_props! {
+    i32 => f32, |v| v as f32;
+    f32 => Length, |v| Length::Px(v);
+    i32 => Length, |v| Length::Px(v as f32);
+    f32 => Insets, |v| Insets::all(v);
+    i32 => Insets, |v| Insets::all(v as f32);
+    f32 => Corners, |v| Corners::all(v);
+    i32 => Corners, |v| Corners::all(v as f32);
+    TextRole => TextStyle, |v| v.into();
+    &str => String, |v| v.to_owned();
+    Color => Option<Color>, |v| Some(v);
+    Kind => Option<Kind>, |v| Some(v);
 }
 
 impl<T: 'static> Prop<T> {

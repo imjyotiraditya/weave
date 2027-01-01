@@ -23,11 +23,11 @@ use crate::reactive::timer::{Timer, timer};
 use crate::reactive::{Signal, effect, signal};
 use crate::text::editor::{Editor, Motion};
 use crate::theme::theme;
-use crate::tree::style::{Border, Justify, Length, Style};
+use crate::tree::style::{Border, Justify, Length};
 use crate::tree::{Invalidate, NodeId, Tree, Typing, assign, bind_element, with_tree};
 use crate::view;
 use crate::views::styled::on_focus;
-use crate::views::{Column, IntoProp, Prop, Stack, Styled, View, node_view};
+use crate::views::{Column, IntoProp, Stack, Styled, View, node_view};
 
 /// Time that the caret shows, and that it does not.
 const BLINK: Duration = Duration::from_millis(530);
@@ -84,7 +84,7 @@ struct Typist {
 impl TextInput {
     /// A field that shows and changes `value`.
     pub fn new(value: Signal<String>) -> Self {
-        let field = Tree::create(Box::new(Field::default()), Style::default());
+        let field = Tree::leaf(Field::default());
         let typist = Typist::new(value, field);
         typist.show();
 
@@ -139,7 +139,7 @@ impl TextInput {
     pub fn placeholder(self, text: impl IntoProp<String>) -> Self {
         bind_element(
             self.typist.field,
-            text.into_prop(),
+            text,
             Invalidate::Layout,
             |f: &mut Field, v| assign(&mut f.placeholder, v),
         );
@@ -226,56 +226,33 @@ impl Typist {
 
     /// Keeps the element that shows the text up to date.
     fn show(self) {
-        fn follow<T: 'static>(
-            field: NodeId,
-            value: impl Fn() -> T + 'static,
-            kind: Invalidate,
-            apply: impl Fn(&mut Field, T) -> bool + 'static,
-        ) {
-            bind_element(field, Prop::Dynamic(Rc::new(value)), kind, apply);
-        }
+        use Invalidate::{Layout, Paint};
         let Self {
             field,
             editor,
             blinks,
             ..
         } = self;
-        follow(
-            field,
-            move || editor.with(|e| e.line().clone()),
-            Invalidate::Layout,
-            |f, v| assign(&mut f.line, v),
-        );
-        follow(
-            field,
-            move || self.preedit.get(),
-            Invalidate::Layout,
-            |f, v| assign(&mut f.preedit, v),
-        );
-        follow(
-            field,
-            move || self.lines.get(),
-            Invalidate::Layout,
-            |f, v| assign(&mut f.lines, v),
-        );
-        follow(
-            field,
-            move || self.secret.get(),
-            Invalidate::Layout,
-            |f, v| assign(&mut f.secret, v),
-        );
-        follow(
-            field,
-            move || self.focused.get(),
-            Invalidate::Paint,
-            |f, v| assign(&mut f.focused, v),
-        );
-        follow(
-            field,
-            move || blinks.get() % 2 == 0,
-            Invalidate::Paint,
-            |f, v| assign(&mut f.caret_on, v),
-        );
+        let line = move || editor.with(|e| e.line().clone());
+        let caret_on = move || blinks.get() % 2 == 0;
+        bind_element(field, line, Layout, |f: &mut Field, v| {
+            assign(&mut f.line, v)
+        });
+        bind_element(field, self.preedit, Layout, |f: &mut Field, v| {
+            assign(&mut f.preedit, v)
+        });
+        bind_element(field, self.lines, Layout, |f: &mut Field, v| {
+            assign(&mut f.lines, v)
+        });
+        bind_element(field, self.secret, Layout, |f: &mut Field, v| {
+            assign(&mut f.secret, v)
+        });
+        bind_element(field, self.focused, Paint, |f: &mut Field, v| {
+            assign(&mut f.focused, v)
+        });
+        bind_element(field, caret_on, Paint, |f: &mut Field, v| {
+            assign(&mut f.caret_on, v)
+        });
     }
 
     /// Changes the text or the selection.

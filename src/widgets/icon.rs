@@ -2,10 +2,8 @@
 
 use crate::color::Color;
 use crate::graphics::image::ImageSource;
-use crate::tree::style::Style;
-use crate::tree::{Invalidate, Tree, assign, bind_element};
-use crate::views::ImageElement;
-use crate::views::{IntoProp, node_widget};
+use crate::tree::{Tree, assign};
+use crate::views::{ImageElement, element_props, node_widget};
 
 /// Default icon height in logical pixels.
 const DEFAULT_SIZE: f32 = 24.0;
@@ -20,31 +18,17 @@ node_widget!(
 impl Icon {
     /// An icon from a picture, of which only the opacity counts.
     pub fn new(source: impl Into<ImageSource>) -> Self {
-        let element = ImageElement::glyph(source.into(), DEFAULT_SIZE);
         Self {
-            node: Tree::create(Box::new(element), Style::default()),
+            node: Tree::leaf(ImageElement::glyph(source.into(), DEFAULT_SIZE)),
         }
     }
+}
 
-    /// The icon colour. Defaults to the theme's muted text colour.
-    pub fn tint(self, color: impl IntoProp<Color>) -> Self {
-        bind_element(
-            self.node,
-            color.into_prop(),
-            Invalidate::Paint,
-            |e: &mut ImageElement, v| assign(&mut e.tint, Some(v)),
-        );
-        self
-    }
-
-    /// The icon height in logical pixels.
-    pub fn icon_size(self, size: impl IntoProp<f32>) -> Self {
-        bind_element(
-            self.node,
-            size.into_prop(),
-            Invalidate::Layout,
-            |e: &mut ImageElement, v| assign(&mut e.glyph_size, v),
-        );
-        self
+element_props! {
+    Icon, ImageElement {
+        /// The icon colour. Defaults to the theme's muted text colour.
+        pub tint: Color => Paint, |e, v| assign(&mut e.tint, Some(v));
+        /// The icon height in logical pixels.
+        pub icon_size: f32 => Layout, |e, v| assign(&mut e.glyph_size, v);
     }
 }

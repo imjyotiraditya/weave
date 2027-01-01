@@ -7,15 +7,15 @@ use crate::graphics::paint::PaintContext;
 use crate::reactive::Signal;
 use crate::theme::Theme;
 use crate::tree::element::Element;
-use crate::tree::style::Style;
-use crate::tree::{Invalidate, Tree, assign, bind_element};
-use crate::views::{IntoProp, Styled, node_widget};
+use crate::tree::{Tree, assign};
+use crate::views::{Styled, element_props, node_widget};
 
 /// Duration of the knob's slide, in seconds.
 const ANIMATION: f32 = 0.18;
 /// Gap between the knob and the track's edge.
 const INSET: f32 = 3.0;
 
+#[derive(Default)]
 pub(crate) struct SwitchElement {
     pub checked: bool,
     /// Animation position, 0.0 (off) to 1.0 (on).
@@ -28,13 +28,13 @@ impl SwitchElement {
         if !self.started {
             // The first value is shown without animating.
             self.started = true;
-            self.progress = if checked { 1.0 } else { 0.0 };
+            self.progress = f32::from(checked);
         }
         assign(&mut self.checked, checked)
     }
 
     fn target(&self) -> f32 {
-        if self.checked { 1.0 } else { 0.0 }
+        f32::from(self.checked)
     }
 }
 
@@ -66,29 +66,21 @@ impl Element for SwitchElement {
 
     fn paint(&self, cx: &mut PaintContext<'_>) {
         let t = ease_out(self.progress);
-        let highlight = cx.highlight_opacity();
-        let mirrored = cx.theme().right_to_left;
-        let pressed = cx.is_pressed();
-        let (track, knob_color, k) = {
-            let theme = cx.theme();
-            let c = &theme.colors;
-            let track = c.border_strong.lerp(c.accent, t);
-            (
-                tinted(theme, track, highlight),
-                c.surface,
-                theme.components.switch.clone(),
-            )
-        };
+        let theme = cx.theme();
+        let (c, k) = (&theme.colors, theme.components.switch.clone());
+        let (track, knob_color) = (c.border_strong.lerp(c.accent, t), c.surface);
+        let track = tinted(theme, track, cx.highlight_opacity());
+        let share = theme.share_from_left(t);
 
         let rect = cx.bounds();
         let radius = rect.height() / 2.0;
         cx.fill_rect(rect, radius, track);
 
         // The knob slides across and stretches while pressed.
-        let width = k.knob + if pressed { k.knob_stretch } else { 0.0 };
+        let width = k.knob + if cx.is_pressed() { k.knob_stretch } else { 0.0 };
         let travel = rect.width() - 2.0 * INSET - width;
         let knob = Rect::new(
-            rect.x() + INSET + travel * if mirrored { 1.0 - t } else { t },
+            rect.x() + INSET + travel * share,
             rect.center().y - k.knob / 2.0,
             width,
             k.knob,
@@ -106,21 +98,17 @@ node_widget!(
 impl Switch {
     /// A switch that shows and changes `checked`.
     pub fn new(checked: Signal<bool>) -> Self {
-        let element = SwitchElement {
-            checked: false,
-            progress: 0.0,
-            started: false,
-        };
-        let node = Tree::create(Box::new(element), Style::default());
-        bind_element(
-            node,
-            checked.into_prop(),
-            Invalidate::Paint,
-            |e: &mut SwitchElement, v| e.set(v),
-        );
+        let node = Tree::leaf(SwitchElement::default());
         Self { node }
+            .checked(checked)
             // The track tints itself on hover and press.
             .highlight(Color::TRANSPARENT)
             .on_click(move || checked.update(|v| *v = !*v))
+    }
+}
+
+element_props! {
+    Switch, SwitchElement {
+        checked: bool => Paint, |e, v| e.set(v);
     }
 }

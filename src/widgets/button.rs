@@ -7,8 +7,7 @@ use crate::theme::{Palette, theme};
 use crate::tree::NodeId;
 use crate::tree::style::{Align, Border, Justify, Length};
 use crate::view;
-use crate::views::{IntoProp, Prop, View, node_view};
-use crate::views::{Row, Text};
+use crate::views::{IntoProp, Prop, Row, Styled, Text, View, node_view};
 
 /// The two button styles. Shared by [`Button`] and
 /// [`IconButton`](crate::IconButton).
@@ -65,24 +64,12 @@ impl Button {
     pub fn new(label: impl IntoProp<String>) -> Self {
         let kind = signal(ButtonKind::Primary);
         let colors = move || kind.get().colors(&theme().colors);
-        let row = view! {
-            Row(
-                height: || Length::Px(theme().components.button.height),
-                padding_horizontal: || theme().components.button.padding_x,
-                align: Align::Center,
-                justify: Justify::Center,
-                corners: || Corners::all(theme().components.button.radius),
-                background: move || colors().0,
-                border: move || Border::new(1.0, colors().2),
-            ) {
-                Text(
-                    label,
-                    style: || theme().components.button.label,
-                    color: move || colors().1,
-                    max_lines: 1,
-                )
-            }
-        };
+        let row = face(label, move || {
+            let (background, content, _) = colors();
+            (background, content)
+        })
+        .padding_horizontal(|| theme().components.button.padding_x)
+        .border(move || Border::new(1.0, colors().2));
         Self {
             node: row.node(),
             kind,
@@ -99,5 +86,28 @@ impl Button {
 impl Default for Button {
     fn default() -> Self {
         Self::new("")
+    }
+}
+
+/// A button without an outline, in these container and content colours.
+pub(super) fn face(
+    label: impl IntoProp<String>,
+    colors: impl Fn() -> (Color, Color) + Copy + 'static,
+) -> Row {
+    view! {
+        Row(
+            height: || Length::Px(theme().components.button.height),
+            align: Align::Center,
+            justify: Justify::Center,
+            corners: || Corners::all(theme().components.button.radius),
+            background: move || colors().0,
+        ) {
+            Text(
+                label,
+                style: || theme().components.button.label,
+                color: move || colors().1,
+                max_lines: 1,
+            )
+        }
     }
 }

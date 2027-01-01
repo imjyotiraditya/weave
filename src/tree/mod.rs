@@ -50,8 +50,8 @@ pub(crate) enum Invalidate {
 /// A child of the root that covers the window.
 pub(crate) struct OpenLayer {
     pub node: NodeId,
-    /// Runs when it is to close.
-    pub dismiss: Rc<dyn Fn()>,
+    /// Runs when it is to close, if it can be.
+    pub dismiss: Option<Rc<dyn Fn()>>,
     /// Receives keys while nothing has the focus.
     pub keys: NodeId,
 }
@@ -133,6 +133,11 @@ impl Tree {
         let id = with_tree(|t| t.nodes.insert(Node::new(element, style)));
         on_cleanup(move || with_tree(|t| t.remove(id)));
         id
+    }
+
+    /// Creates a node for what `element` draws.
+    pub fn leaf(element: impl Element) -> NodeId {
+        Self::create(Box::new(element), Style::default())
     }
 
     /// Moves `child` to the end of `parent`'s children.

@@ -1,10 +1,7 @@
 //! Lists of actions that open beside a view.
 
-use std::rc::Rc;
-
 use crate::color::Color;
 use crate::geometry::Corners;
-use crate::reactive::{Signal, signal};
 use crate::theme::theme;
 use crate::tree::style::{Align, Border, Length};
 use crate::tree::{Kind, NodeId, describe_kind, with_tree};
@@ -45,21 +42,14 @@ const MIN_WIDTH: f32 = 120.0;
 pub struct Menu {
     layer: Layer,
     list: NodeId,
-    close: Signal<Option<Rc<dyn Fn()>>>,
 }
 
 impl Default for Menu {
     fn default() -> Self {
-        let close = signal(None::<Rc<dyn Fn()>>);
         let list = list().min_width(MIN_WIDTH).node();
         describe_kind(list, Kind::Menu);
-        let dismiss = move || {
-            if let Some(close) = close.get_untracked() {
-                close();
-            }
-        };
-        let layer = popup(Rc::new(dismiss), list);
-        Self { layer, list, close }
+        let layer = popup(list);
+        Self { layer, list }
     }
 }
 
@@ -71,7 +61,7 @@ impl Menu {
 
     /// Runs when the menu is to close.
     pub fn on_close(self, f: impl Fn() + 'static) -> Self {
-        self.close.set(Some(Rc::new(f)));
+        self.layer.on_close(f);
         self
     }
 }

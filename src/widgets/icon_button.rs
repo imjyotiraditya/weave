@@ -60,7 +60,7 @@ impl IconButton {
             }
         };
         let node = stack.node();
-        describe_selected(node, selected.into_prop());
+        describe_selected(node, selected);
         Self {
             node,
             kind,

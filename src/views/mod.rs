@@ -120,4 +120,22 @@ macro_rules! node_container {
     };
 }
 
-pub(crate) use {node_container, node_view, node_widget};
+/// Declares properties of a view with the field `node` that change the element of
+/// that node, in the style of `style_props`.
+macro_rules! element_props {
+    ($view:ident, $element:ty {$(
+        $(#[$doc:meta])*
+        $vis:vis $name:ident: $t:ty => $kind:ident, |$e:ident, $v:ident| $apply:expr;
+    )*}) => {
+        impl $view {$(
+            $(#[$doc])*
+            $vis fn $name(self, value: impl $crate::views::IntoProp<$t>) -> Self {
+                let kind = $crate::tree::Invalidate::$kind;
+                $crate::tree::bind_element(self.node, value, kind, |$e: &mut $element, $v: $t| $apply);
+                self
+            }
+        )*}
+    };
+}
+
+pub(crate) use {element_props, node_container, node_view, node_widget};

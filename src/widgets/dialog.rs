@@ -1,9 +1,6 @@
 //! Questions and messages above the rest of the interface.
 
-use std::rc::Rc;
-
 use crate::color::Color;
-use crate::reactive::{Signal, signal};
 use crate::theme::theme;
 use crate::tree::style::Align;
 use crate::tree::{Kind, NodeId, describe_kind, with_tree};
@@ -44,20 +41,16 @@ const SHADE: f32 = 0.4;
 ///
 /// The properties that all views share apply to the card.
 pub struct Dialog {
-    place: NodeId,
+    layer: Layer,
     card: NodeId,
-    close: Signal<Option<Rc<dyn Fn()>>>,
 }
 
 impl Default for Dialog {
     fn default() -> Self {
-        let close = signal(None::<Rc<dyn Fn()>>);
-        let Layer { place, node, .. } = layer(Rc::new(move || {
-            if let Some(close) = close.get_untracked() {
-                close();
-            }
-        }));
-        node.padding(MARGIN)
+        let layer = layer();
+        layer
+            .cover
+            .padding(MARGIN)
             .align(Align::Center)
             .background(|| theme().colors.shadow.with_opacity(SHADE));
         let card = Card::new()
@@ -68,8 +61,8 @@ impl Default for Dialog {
             .highlight(Color::TRANSPARENT)
             .node();
         describe_kind(card, Kind::Dialog);
-        with_tree(|t| t.append(node, card));
-        Self { place, card, close }
+        with_tree(|t| t.append(layer.cover, card));
+        Self { layer, card }
     }
 }
 
@@ -82,14 +75,14 @@ impl Dialog {
     /// Runs when Escape or the space around the card is pressed. Without it the
     /// dialog has to be answered.
     pub fn on_close(self, f: impl Fn() + 'static) -> Self {
-        self.close.set(Some(Rc::new(f)));
+        self.layer.on_close(f);
         self
     }
 }
 
 impl View for Dialog {
     fn node(self) -> NodeId {
-        self.place
+        self.layer.place
     }
 }
 

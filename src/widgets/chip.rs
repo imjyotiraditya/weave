@@ -62,7 +62,7 @@ impl Chip {
             }
         };
         let node = row.node();
-        describe_selected(node, (move || Some(selected.get())).into_prop());
+        describe_selected(node, move || Some(selected.get()));
         Self {
             node,
             leading,

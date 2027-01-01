@@ -6,9 +6,8 @@ use crate::graphics::image::ImageSource;
 use crate::graphics::paint::PaintContext;
 use crate::theme::Theme;
 use crate::tree::element::Element;
-use crate::tree::style::Style;
-use crate::tree::{Invalidate, Tree, assign, bind_element};
-use crate::views::{IntoProp, node_widget};
+use crate::tree::{Tree, assign};
+use crate::views::{element_props, node_widget};
 
 /// Draws an image, either stretched to the node's bounds or, as a glyph,
 /// at a fixed height with its aspect ratio kept and centred.
@@ -47,9 +46,8 @@ impl ImageElement {
             return bounds;
         }
         let k = (bounds.width() / natural.width).min(bounds.height() / natural.height);
-        let (w, h) = (natural.width * k, natural.height * k);
-        let c = bounds.center();
-        Rect::new(c.x - w / 2.0, c.y - h / 2.0, w, h)
+        let size = Size::new(natural.width * k, natural.height * k);
+        Rect::from_center(bounds.center(), size)
     }
 }
 
@@ -65,15 +63,11 @@ impl Element for ImageElement {
     }
 
     fn paint(&self, cx: &mut PaintContext<'_>) {
-        let tint = self
-            .tint
-            .or_else(|| self.glyph.then(|| cx.theme().colors.text_muted));
-        let bounds = cx.bounds();
-        let rect = if self.glyph {
-            self.fitted(bounds)
-        } else {
-            bounds
-        };
+        let (mut rect, mut tint) = (cx.bounds(), self.tint);
+        if self.glyph {
+            rect = self.fitted(rect);
+            tint.get_or_insert(cx.theme().colors.text_muted);
+        }
         let corners = cx.corners();
         cx.draw_image(&self.source, rect, corners, tint);
     }
@@ -88,20 +82,15 @@ node_widget!(
 impl Image {
     /// A picture at its own size, unless it is given another.
     pub fn new(source: impl Into<ImageSource>) -> Self {
-        let element = ImageElement::picture(source.into());
         Self {
-            node: Tree::create(Box::new(element), Style::default()),
+            node: Tree::leaf(ImageElement::picture(source.into())),
         }
     }
+}
 
-    /// Draws every opaque pixel in `color`.
-    pub fn tint(self, color: impl IntoProp<Color>) -> Self {
-        bind_element(
-            self.node,
-            color.into_prop(),
-            Invalidate::Paint,
-            |e: &mut ImageElement, v| assign(&mut e.tint, Some(v)),
-        );
-        self
+element_props! {
+    Image, ImageElement {
+        /// Draws every opaque pixel in this colour.
+        pub tint: Color => Paint, |e, v| assign(&mut e.tint, Some(v));
     }
 }

@@ -44,7 +44,7 @@ impl Checkbox {
         }
         .node();
         describe_kind(node, Kind::CheckBox);
-        describe_selected(node, (move || Some(checked.get())).into_prop());
+        describe_selected(node, move || Some(checked.get()));
         Self { node }
     }
 }

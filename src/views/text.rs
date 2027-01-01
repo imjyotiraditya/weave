@@ -6,9 +6,8 @@ use crate::graphics::paint::PaintContext;
 use crate::text::{TextLayout, layout_text};
 use crate::theme::{TextStyle, Theme};
 use crate::tree::element::Element;
-use crate::tree::style::Style;
-use crate::tree::{Invalidate, Tree, assign, bind_element};
-use crate::views::{IntoProp, node_widget};
+use crate::tree::{Tree, assign};
+use crate::views::{IntoProp, element_props, node_widget};
 
 #[derive(Default)]
 pub(crate) struct TextElement {
@@ -42,47 +41,20 @@ node_widget!(
 impl Text {
     /// Shows `text`.
     pub fn new(text: impl IntoProp<String>) -> Self {
-        let node = Tree::create(Box::new(TextElement::default()), Style::default());
-        bind_element(
-            node,
-            text.into_prop(),
-            Invalidate::Layout,
-            |e: &mut TextElement, v| assign(&mut e.text, v),
-        );
-        Self { node }
+        let node = Tree::leaf(TextElement::default());
+        Self { node }.text(text)
     }
+}
 
-    /// The type role, with any overrides. Defaults to [`TextRole::Body`](crate::TextRole::Body).
-    pub fn style(self, style: impl IntoProp<TextStyle>) -> Self {
-        bind_element(
-            self.node,
-            style.into_prop(),
-            Invalidate::Layout,
-            |e: &mut TextElement, v| assign(&mut e.style, v),
-        );
-        self
-    }
-
-    /// The text colour. Defaults to the theme's text colour.
-    pub fn color(self, color: impl IntoProp<Color>) -> Self {
-        bind_element(
-            self.node,
-            color.into_prop(),
-            Invalidate::Paint,
-            |e: &mut TextElement, v| assign(&mut e.color, Some(v)),
-        );
-        self
-    }
-
-    /// The most lines shown; the rest is cut off.
-    pub fn max_lines(self, lines: impl IntoProp<usize>) -> Self {
-        bind_element(
-            self.node,
-            lines.into_prop(),
-            Invalidate::Layout,
-            |e: &mut TextElement, v| assign(&mut e.max_lines, Some(v)),
-        );
-        self
+element_props! {
+    Text, TextElement {
+        text: String => Layout, |e, v| assign(&mut e.text, v);
+        /// The type role, with any overrides. Defaults to [`TextRole::Body`](crate::TextRole::Body).
+        pub style: TextStyle => Layout, |e, v| assign(&mut e.style, v);
+        /// The text colour. Defaults to the theme's text colour.
+        pub color: Color => Paint, |e, v| assign(&mut e.color, Some(v));
+        /// The most lines shown; the rest is cut off.
+        pub max_lines: usize => Layout, |e, v| assign(&mut e.max_lines, Some(v));
     }
 }
 

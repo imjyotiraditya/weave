@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use super::{IntoProp, Prop, Stack, Text, View};
+use super::{Prop, Stack, Text, View};
 use crate::geometry::Point;
 use crate::reactive::timer::timer;
 use crate::reactive::{Scope, Signal, signal};
@@ -19,7 +19,7 @@ const MAX_WIDTH: f32 = 320.0;
 pub(crate) fn add_tooltip(node: NodeId, text: Prop<String>) {
     let shown_text = signal(String::new());
     text.forward(shown_text);
-    describe_tooltip(node, shown_text.into_prop());
+    describe_tooltip(node, shown_text);
 
     let owner = Scope::current();
     let shown = Rc::new(Cell::new(None::<Scope>));

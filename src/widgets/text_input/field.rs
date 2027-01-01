@@ -11,9 +11,8 @@ use crate::text::editor::Line;
 use crate::text::{Stop, TextLayout, layout_editable, layout_text};
 use crate::theme::Theme;
 use crate::tree::element::Element;
+use crate::widgets::full_width;
 
-/// Width used when the parent offers unbounded space.
-const FALLBACK_WIDTH: f32 = 200.0;
 const CARET_WIDTH: f32 = 1.5;
 /// Stands for each letter of a secret text.
 pub(super) const MASK: &str = "\u{2022}";
@@ -181,11 +180,7 @@ impl Element for Field {
     fn measure(&mut self, theme: &Theme, available: Size) -> Size {
         let style = theme.components.text_input.text;
         let font = theme.font(style);
-        let width = if available.width.is_finite() {
-            available.width
-        } else {
-            FALLBACK_WIDTH
-        };
+        let width = full_width(available);
         let (wrap, limit) = if self.lines > 1 {
             (width - CARET_WIDTH, None)
         } else {

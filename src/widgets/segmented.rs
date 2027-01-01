@@ -1,13 +1,12 @@
 //! A choice among a few options shown side by side.
 
-use crate::geometry::Corners;
+use super::button::face;
 use crate::reactive::Signal;
 use crate::theme::theme;
-use crate::tree::style::{Align, Justify, Length};
+use crate::tree::style::Length;
 use crate::tree::{NodeId, describe_selected, with_tree};
 use crate::view;
-use crate::views::{IntoProp, View, node_view};
-use crate::views::{Row, Text};
+use crate::views::{Row, Styled, View, node_view};
 
 /// Equal buttons in a row, of which one is selected. It is bound to a signal
 /// holding the selected value and fills the width it is given.
@@ -57,26 +56,10 @@ fn segment<T: Copy + PartialEq + 'static>(
             (c.surface_sunken, c.text)
         }
     };
-    let button = view! {
-        Row(
-            weight: 1,
-            height: || Length::Px(theme().components.button.height),
-            align: Align::Center,
-            justify: Justify::Center,
-            corners: || Corners::all(theme().components.button.radius),
-            background: move || colors().0,
-            on_click: move || selected.set(value),
-        ) {
-            Text(
-                label,
-                style: || theme().components.button.label,
-                color: move || colors().1,
-                max_lines: 1,
-            )
-        }
-    }
-    .node();
-    let is_selected = move || Some(selected.get() == value);
-    describe_selected(button, is_selected.into_prop());
+    let button = face(label, colors)
+        .weight(1)
+        .on_click(move || selected.set(value))
+        .node();
+    describe_selected(button, move || Some(selected.get() == value));
     button
 }
