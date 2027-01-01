@@ -209,16 +209,16 @@ there, and Slint was built with its OpenGL renderers:
 
 | | ruthless | Slint, FemtoVG | Slint, Skia |
 |---|---|---|---|
-| CPU per update, a changing number | **727 µs** | 1640 µs | 1689 µs |
-| CPU per update, a moving gauge | **900 µs** | 1277 µs | 1542 µs |
-| CPU per update, a scrolling list | **939 µs** | 1540 µs | 1506 µs |
-| CPU per update, the whole screen | **925 µs** | 1968 µs | 1452 µs |
-| GPU per update, a changing number | **211 µs** | 434 µs | 414 µs |
-| GPU per update, a moving gauge | **273 µs** | 362 µs | 381 µs |
-| GPU per update, a scrolling list | 375 µs | 376 µs | **354 µs** |
-| GPU per update, the whole screen | 422 µs | 485 µs | 410 µs |
-| Peak memory, the list | **39 MB** | 170 MB | 165 MB |
-| First frame | **146 ms** | 594 ms | 438 ms |
+| CPU per update, a changing number | **760 µs** | 1723 µs | 1594 µs |
+| CPU per update, a moving gauge | **827 µs** | 1294 µs | 1549 µs |
+| CPU per update, a scrolling list | **915 µs** | 1543 µs | 1480 µs |
+| CPU per update, the whole screen | **1015 µs** | 2063 µs | 1535 µs |
+| GPU per update, a changing number | **231 µs** | 458 µs | 420 µs |
+| GPU per update, a moving gauge | **274 µs** | 385 µs | 400 µs |
+| GPU per update, a scrolling list | **336 µs** | 399 µs | 369 µs |
+| GPU per update, the whole screen | 445 µs | 509 µs | 435 µs |
+| Peak memory, the list | **44 MB** | 197 MB | 190 MB |
+| First frame | **145 ms** | 571 ms | 433 ms |
 | Program size | **3.3 MB** | 12.6 MB | 21.6 MB |
 | Crates | **69** | 245 | 270 |
 | Clean build | **59 s** | 105 s | 118 s |
