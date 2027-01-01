@@ -209,16 +209,16 @@ there, and Slint was built with its OpenGL renderers:
 
 | | ruthless | Slint, FemtoVG | Slint, Skia |
 |---|---|---|---|
-| CPU per update, a changing number | **760 µs** | 1723 µs | 1594 µs |
-| CPU per update, a moving gauge | **827 µs** | 1294 µs | 1549 µs |
-| CPU per update, a scrolling list | **915 µs** | 1543 µs | 1480 µs |
-| CPU per update, the whole screen | **1015 µs** | 2063 µs | 1535 µs |
-| GPU per update, a changing number | **231 µs** | 458 µs | 420 µs |
-| GPU per update, a moving gauge | **274 µs** | 385 µs | 400 µs |
-| GPU per update, a scrolling list | **336 µs** | 399 µs | 369 µs |
-| GPU per update, the whole screen | 445 µs | 509 µs | 435 µs |
-| Peak memory, the list | **44 MB** | 197 MB | 190 MB |
-| First frame | **145 ms** | 571 ms | 433 ms |
+| CPU per update, a changing number | **708 µs** | 1896 µs | 1728 µs |
+| CPU per update, a moving gauge | **769 µs** | 1429 µs | 1721 µs |
+| CPU per update, a scrolling list | **869 µs** | 1746 µs | 1631 µs |
+| CPU per update, the whole screen | **976 µs** | 2279 µs | 1696 µs |
+| GPU per update, a changing number | **234 µs** | 451 µs | 411 µs |
+| GPU per update, a moving gauge | **275 µs** | 355 µs | 384 µs |
+| GPU per update, a scrolling list | 340 µs | 388 µs | 348 µs |
+| GPU per update, the whole screen | 452 µs | 462 µs | **422 µs** |
+| Peak memory, the list | **45 MB** | 197 MB | 190 MB |
+| First frame | **167 ms** | 647 ms | 479 ms |
 | Program size | **3.3 MB** | 12.6 MB | 21.6 MB |
 | Crates | **69** | 245 | 270 |
 | Clean build | **59 s** | 105 s | 118 s |
@@ -229,8 +229,9 @@ and a few are further off, so small differences mean little. Skia with partial
 rendering measured much the same as without it.
 
 Nearly all of the GPU time of a small change is what showing any frame takes, even
-an empty one. Where most of the window changes, the time goes into filling pixels, and
-the three are close. OpenGL, which Ruthless uses on Linux, has not been measured
+an empty one. Where most of the window changes, the time goes into filling pixels:
+Ruthless and Skia are even for the list, and Skia is ahead for the whole screen.
+OpenGL, which Ruthless uses on Linux, has not been measured
 on a GPU there.
 
 ## Known limits
