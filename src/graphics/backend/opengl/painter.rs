@@ -39,6 +39,17 @@ void main() {
     FRAGMENT = vec4(color.rgb + noise / 255.0, color.a);
 }";
 
+/// OpenGL ES 2 leaves it to the GPU whether fragments can have high precision.
+const PRECISION: &str = "
+#ifdef GL_ES
+#if __VERSION__ >= 300 || defined(GL_FRAGMENT_PRECISION_HIGH)
+precision highp float;
+#else
+precision mediump float;
+#endif
+#endif
+";
+
 /// Name, number of values, type and offset of each vertex attribute.
 const ATTRIBUTES: [(&str, i32, u32, usize); 3] = [
     ("a_pos", 2, glow::FLOAT, offset_of!(Vertex, pos)),
@@ -66,8 +77,9 @@ fn shader_header(gl: &glow::Context, vertex: bool) -> String {
             "#define IN varying\n#define TEXTURE texture2D\n#define FRAGMENT gl_FragColor"
         }
     };
-    let precision = "#ifdef GL_ES\nprecision highp float;\n#endif";
-    format!("{line}\n{precision}\n{names}\n")
+    // Vertices have high precision everywhere.
+    let precision = if vertex { "" } else { PRECISION };
+    format!("{line}\n{precision}{names}\n")
 }
 
 struct Texture {
