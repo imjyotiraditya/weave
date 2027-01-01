@@ -167,10 +167,16 @@ protocol.
 
 ## Benchmarks
 
-The same screens in ruthless and in Slint 1.19.1, each redrawn 60 times a second,
+Lower is better in every row. The best number is bold, and the last column says
+who is better and by how much, against the closest of the others. "Even" means
+that the difference is too small to count.
+
+Of the 29 rows Ruthless is better in 27. The list on the GPU is even, and Skia is
+better at drawing the whole screen on the GPU.
+
+The same screens in Ruthless and in Slint 1.19.1, each redrawn 60 times a second,
 measured in December 2026. CPU per update is all CPU time of the program divided
-by the number of updates. Medians of 10 runs. The best number of each row is
-bold where the difference means something.
+by the number of updates. Medians of 10 runs.
 
 No board has been measured yet, and one will give other numbers. The programs
 are not part of this repository, so take the numbers as a report, not as
@@ -179,49 +185,49 @@ something you can repeat from here.
 Linux on Wayland (Weston without a display), drawn by the processor, on a virtual
 machine with two cores of an EPYC 7763:
 
-| | ruthless | Slint |
-|---|---|---|
-| CPU per update, a changing number | **92 µs** | 162 µs |
-| CPU per update, a moving gauge | **255 µs** | 1173 µs |
-| CPU per update, a scrolling list of 1,000 rows | **215 µs** | 452 µs |
-| CPU per update, the whole screen | **462 µs** | 646 µs |
-| Peak memory, the list | **15 MB** | 25 MB |
-| Program size | **4.6 MB** | 16.5 MB |
-| Crates | **89** | 315 |
-| Clean build | **128 s** | 391 s |
+| | Ruthless | Slint | Better |
+|---|---:|---:|---|
+| CPU per update, a changing number | **92 µs** | 162 µs | Ruthless, 1.8x |
+| CPU per update, a moving gauge | **255 µs** | 1173 µs | Ruthless, 4.6x |
+| CPU per update, a scrolling list of 1,000 rows | **215 µs** | 452 µs | Ruthless, 2.1x |
+| CPU per update, the whole screen | **462 µs** | 646 µs | Ruthless, 1.4x |
+| Peak memory, the list | **15 MB** | 25 MB | Ruthless, 1.7x |
+| Program size | **4.6 MB** | 16.5 MB | Ruthless, 3.6x |
+| Crates | **89** | 315 | Ruthless, 3.5x |
+| Clean build | **128 s** | 391 s | Ruthless, 3.1x |
 
 Windows 11 on a laptop with a Ryzen 9 8945HS and its Radeon 780M, drawn by the
 processor:
 
-| | ruthless | Slint |
-|---|---|---|
-| CPU per update, a changing number | **285 µs** | 463 µs |
-| CPU per update, a moving gauge | **382 µs** | 2806 µs |
-| CPU per update, a scrolling list of 1,000 rows | **499 µs** | 879 µs |
-| CPU per update, the whole screen | **750 µs** | 1246 µs |
-| Peak memory, the list | **13 MB** | 15 MB |
-| Program size | **3.4 MB** | 12.9 MB |
-| Crates | **57** | 238 |
-| Clean build | **43 s** | 97 s |
+| | Ruthless | Slint | Better |
+|---|---:|---:|---|
+| CPU per update, a changing number | **285 µs** | 463 µs | Ruthless, 1.6x |
+| CPU per update, a moving gauge | **382 µs** | 2806 µs | Ruthless, 7.3x |
+| CPU per update, a scrolling list of 1,000 rows | **499 µs** | 879 µs | Ruthless, 1.8x |
+| CPU per update, the whole screen | **750 µs** | 1246 µs | Ruthless, 1.7x |
+| Peak memory, the list | **13 MB** | 15 MB | Ruthless, 1.2x |
+| Program size | **3.4 MB** | 12.9 MB | Ruthless, 3.8x |
+| Crates | **57** | 238 | Ruthless, 4.2x |
+| Clean build | **43 s** | 97 s | Ruthless, 2.3x |
 
 The same laptop, drawn by the GPU, in January 2027. Ruthless uses Direct3D 11
 there, and Slint was built with its OpenGL renderers:
 
-| | ruthless | Slint, FemtoVG | Slint, Skia |
-|---|---|---|---|
-| CPU per update, a changing number | **708 µs** | 1896 µs | 1728 µs |
-| CPU per update, a moving gauge | **769 µs** | 1429 µs | 1721 µs |
-| CPU per update, a scrolling list | **869 µs** | 1746 µs | 1631 µs |
-| CPU per update, the whole screen | **976 µs** | 2279 µs | 1696 µs |
-| GPU per update, a changing number | **234 µs** | 451 µs | 411 µs |
-| GPU per update, a moving gauge | **275 µs** | 355 µs | 384 µs |
-| GPU per update, a scrolling list | 340 µs | 388 µs | 348 µs |
-| GPU per update, the whole screen | 452 µs | 462 µs | **422 µs** |
-| Peak memory, the list | **45 MB** | 197 MB | 190 MB |
-| First frame | **167 ms** | 647 ms | 479 ms |
-| Program size | **3.3 MB** | 12.6 MB | 21.6 MB |
-| Crates | **69** | 245 | 270 |
-| Clean build | **59 s** | 105 s | 118 s |
+| | Ruthless | Slint, FemtoVG | Slint, Skia | Better |
+|---|---:|---:|---:|---|
+| CPU per update, a changing number | **708 µs** | 1896 µs | 1728 µs | Ruthless, 2.4x |
+| CPU per update, a moving gauge | **769 µs** | 1429 µs | 1721 µs | Ruthless, 1.9x |
+| CPU per update, a scrolling list | **869 µs** | 1746 µs | 1631 µs | Ruthless, 1.9x |
+| CPU per update, the whole screen | **976 µs** | 2279 µs | 1696 µs | Ruthless, 1.7x |
+| GPU per update, a changing number | **234 µs** | 451 µs | 411 µs | Ruthless, 1.8x |
+| GPU per update, a moving gauge | **275 µs** | 355 µs | 384 µs | Ruthless, 1.3x |
+| GPU per update, a scrolling list | 340 µs | 388 µs | 348 µs | Even |
+| GPU per update, the whole screen | 452 µs | 462 µs | **422 µs** | Skia, 1.07x |
+| Peak memory, the list | **45 MB** | 197 MB | 190 MB | Ruthless, 4.2x |
+| First frame | **167 ms** | 647 ms | 479 ms | Ruthless, 2.9x |
+| Program size | **3.3 MB** | 12.6 MB | 21.6 MB | Ruthless, 3.8x |
+| Crates | **69** | 245 | 270 | Ruthless, 3.6x |
+| Clean build | **59 s** | 105 s | 118 s | Ruthless, 1.8x |
 
 While nothing changes, all of them use 0.4 to 0.5 % of one core on Windows and
 0.2 % on Linux, measuring included. Most runs are within 10 to 50 % of each other
