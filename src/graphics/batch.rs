@@ -170,6 +170,7 @@ impl Batches {
     }
 
     /// Adds a rectangle that shows a part of the atlas.
+    #[inline]
     fn push_quad(&mut self, clip: Rect, corners: [Vertex; 4]) {
         let first = self.make_room(clip, ATLAS, [4, 6]) as u16;
         self.vertices.extend(corners);
