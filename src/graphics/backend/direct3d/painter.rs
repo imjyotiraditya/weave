@@ -22,7 +22,7 @@ use windows::core::{Interface, PCSTR, Result, s};
 use crate::color::Premultiplied;
 use crate::geometry::Rect;
 use crate::graphics::batch::{Batches, Command, pixels};
-use crate::graphics::mesh::{ATLAS, ATLAS_STEPS, FAR_SIDE, Pixels, TextureId, Upload, Vertex};
+use crate::graphics::mesh::{Pixels, TextureId, Upload, Vertex};
 
 const SHADERS: &str = include_str!("shaders.hlsl");
 
@@ -184,13 +184,7 @@ impl Painter {
             self.device
                 .CreateShaderResourceView(&texture, None, Some(view))
         })?;
-        let [x, y] = if id == ATLAS {
-            upload
-                .size
-                .map(|side| 1.0 / (side as f32 * f32::from(ATLAS_STEPS)))
-        } else {
-            [1.0 / f32::from(FAR_SIDE); 2]
-        };
+        let [x, y] = id.uv_scale(upload.size);
         let is_mask = u32::from(format == DXGI_FORMAT_R8_UNORM);
         let constants = [x.to_bits(), y.to_bits(), is_mask, 0];
         let texture = Texture {

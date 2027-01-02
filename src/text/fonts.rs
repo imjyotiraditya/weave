@@ -137,7 +137,7 @@ pub(crate) fn round_corner(radius: f32) -> Option<RoundCorner> {
 }
 
 /// Forgets the glyph atlas, whose copy on the backend is lost.
-#[cfg(any(feature = "gpu", feature = "testing"))]
+#[cfg(any(feature = "gpu", feature = "testing", test))]
 pub(crate) fn reset_atlas() {
     FONTS.with_borrow_mut(Fonts::empty_atlas);
 }

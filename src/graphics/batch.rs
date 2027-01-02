@@ -159,14 +159,20 @@ impl Batches {
 
     /// Adds a rectangle without smooth edges.
     pub fn push_plain(&mut self, clip: Rect, rect: Rect, color: Premultiplied) {
-        let first = self.make_room(clip, ATLAS, [4, 6]) as u16;
         let (left, top, right, bottom) = (rect.x(), rect.y(), rect.right(), rect.bottom());
         let corners = [(left, top), (right, top), (left, bottom), (right, bottom)];
-        self.vertices.extend(corners.map(|(x, y)| Vertex {
+        let corners = corners.map(|(x, y)| Vertex {
             pos: Point::new(x, y),
             uv: WHITE,
             color,
-        }));
+        });
+        self.push_quad(clip, corners);
+    }
+
+    /// Adds a rectangle that shows a part of the atlas.
+    fn push_quad(&mut self, clip: Rect, corners: [Vertex; 4]) {
+        let first = self.make_room(clip, ATLAS, [4, 6]) as u16;
+        self.vertices.extend(corners);
         self.indices.extend(QUAD.map(|i| first + i));
     }
 
@@ -206,20 +212,15 @@ impl Batches {
             return;
         }
         for GlyphBox { at, uv, size } in glyphs {
-            let first = self.make_room(clip, ATLAS, [4, 6]) as u16;
             let [width, height] = size;
-            self.vertices
-                .extend(
-                    [(0, 0), (width, 0), (0, height), (width, height)].map(|(x, y)| Vertex {
-                        pos: Point::new(
-                            (at[0] + i32::from(x)) as f32 / scale,
-                            (at[1] + i32::from(y)) as f32 / scale,
-                        ),
-                        uv: atlas_uv(uv[0] + x, uv[1] + y),
-                        color,
-                    }),
-                );
-            self.indices.extend(QUAD.map(|i| first + i));
+            let corners = [(0, 0), (width, 0), (0, height), (width, height)];
+            let place = |start: i32, along: u16| (start + i32::from(along)) as f32 / scale;
+            let corners = corners.map(|(x, y)| Vertex {
+                pos: Point::new(place(at[0], x), place(at[1], y)),
+                uv: atlas_uv(uv[0] + x, uv[1] + y),
+                color,
+            });
+            self.push_quad(clip, corners);
         }
     }
 

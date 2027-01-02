@@ -19,6 +19,17 @@ pub(crate) const WHITE: [i16; 2] = [ATLAS_STEPS; 2];
 /// The far side of an image. Positions beyond it show the pixels at the edge.
 pub(crate) const FAR_SIDE: i16 = 1 << 14;
 
+#[cfg(feature = "gpu")]
+impl TextureId {
+    /// What takes a vertex's `uv` to 0 to 1 across a texture of this size.
+    pub fn uv_scale(self, size: [u32; 2]) -> [f32; 2] {
+        match self {
+            ATLAS => size.map(|side| 1.0 / (side as f32 * f32::from(ATLAS_STEPS))),
+            _ => [1.0 / f32::from(FAR_SIDE); 2],
+        }
+    }
+}
+
 pub(crate) enum Pixels {
     /// White, more or less opaque.
     Mask(Vec<u8>),
@@ -92,6 +103,17 @@ impl Mesh {
     pub(crate) fn fan(&mut self, first: u32, count: u32) {
         for i in 2..count {
             self.triangle([first, first + i - 1, first + i]);
+        }
+    }
+
+    /// Fills between rows of four corners each, all those from `first` on.
+    pub(crate) fn fill_rows(&mut self, first: u32) {
+        let last_row = (self.vertices.len() as u32).saturating_sub(4);
+        for row in (first..last_row).step_by(4) {
+            for a in row..row + 3 {
+                self.triangle([a, a + 1, a + 5]);
+                self.triangle([a, a + 5, a + 4]);
+            }
         }
     }
 

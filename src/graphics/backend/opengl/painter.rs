@@ -10,7 +10,7 @@ use glow::HasContext;
 use crate::color::Premultiplied;
 use crate::geometry::Rect;
 use crate::graphics::batch::{Batches, Command, pixels};
-use crate::graphics::mesh::{ATLAS, ATLAS_STEPS, FAR_SIDE, Pixels, TextureId, Upload, Vertex};
+use crate::graphics::mesh::{Pixels, TextureId, Upload, Vertex};
 
 const VERTEX_SHADER: &str = "
 uniform vec2 u_scale;
@@ -250,13 +250,7 @@ impl Painter {
             let stored = stored as i32;
             gl.tex_image_2d(target, 0, stored, width, height, 0, format, byte, data);
         }
-        let uv_scale = if id == ATLAS {
-            upload
-                .size
-                .map(|side| 1.0 / (side as f32 * f32::from(ATLAS_STEPS)))
-        } else {
-            [1.0 / f32::from(FAR_SIDE); 2]
-        };
+        let uv_scale = id.uv_scale(upload.size);
         self.textures.insert(id, Texture { name, uv_scale });
         Ok(())
     }

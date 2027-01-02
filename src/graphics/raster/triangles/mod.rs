@@ -11,7 +11,7 @@ mod shade;
 use std::ops::Range;
 
 use self::cover::cover;
-use self::shade::{Plane, Shade};
+use self::shade::{Plane, Shade, Slope};
 use super::Target;
 use super::color::{RGB, fill_row, image_row, multiply, over, pack};
 use super::texture::Texture;
@@ -220,76 +220,97 @@ impl Brush<'_> {
         let shade = Shade::new(corners, &plane);
         // Steep edges have many rows without a pixel.
         let rows = rows.filter(|(_, row)| !row.is_empty());
-        let mut colors = [0; 64];
         if let Some(texel) = texel {
-            if shade.is_level() {
-                for (y, row) in rows {
-                    let color = multiply(shade.at(row.start, y), texel);
-                    fill_row(target.row(y, &row), color);
-                }
-                return;
-            }
-            for (y, row) in rows {
-                let pixels = target.row(y, &row);
-                // Most rows of a smooth edge are a pixel or two.
-                if pixels.len() < 8 {
-                    for (under, x) in pixels.iter_mut().zip(row) {
-                        *under = over(*under, multiply(shade.at(x, y), texel));
-                    }
-                    continue;
-                }
-                let parts = pixels.chunks_mut(colors.len());
-                for (part, x) in parts.zip(row.step_by(colors.len())) {
-                    let colors = &mut colors[..part.len()];
-                    shade.colors(x, y, colors);
-                    image_row(part, colors, texel);
-                }
-            }
-            return;
+            return draw_shades(rows, &shade, texel, target);
         }
         let texture = self.texture;
-        let [u, v] = [0, 1].map(|i| {
+        let places = [0, 1].map(|i| {
             let places = corners.each_ref().map(|v| texture.place(v.uv, i));
             plane.slope(places)
         });
-        // Most images are drawn at their own size.
-        let straight = u.along_x == 1 << SHARE && v.along_x == 0;
+        draw_image(rows, texture, places, &shade, target);
+    }
+}
+
+/// Pixels whose colours are computed at once.
+const AT_ONCE: usize = 64;
+
+/// Draws rows of pixels in the colours of `shade`, each multiplied by `texel`.
+fn draw_shades(
+    rows: impl Iterator<Item = (i64, Range<i64>)>,
+    shade: &Shade,
+    texel: u32,
+    target: &mut Target<'_>,
+) {
+    if shade.is_level() {
         for (y, row) in rows {
-            let pixels = target.row(y, &row);
-            let same_size = straight
-                .then(|| texture.row(u.at(row.start, y), v.at(row.start, y), pixels.len()))
-                .flatten();
-            if let Some(texels) = same_size {
-                if texture.opaque && matches!(shade, Shade::One(u32::MAX)) {
-                    for (under, texel) in pixels.iter_mut().zip(texels) {
-                        *under = texel & RGB;
-                    }
-                    continue;
+            let color = multiply(shade.at(row.start, y), texel);
+            fill_row(target.row(y, &row), color);
+        }
+        return;
+    }
+    let mut colors = [0; AT_ONCE];
+    for (y, row) in rows {
+        let pixels = target.row(y, &row);
+        // Most rows of a smooth edge are a pixel or two.
+        if pixels.len() < 8 {
+            for (under, x) in pixels.iter_mut().zip(row) {
+                *under = over(*under, multiply(shade.at(x, y), texel));
+            }
+            continue;
+        }
+        for (part, x) in pixels.chunks_mut(AT_ONCE).zip(row.step_by(AT_ONCE)) {
+            let colors = &mut colors[..part.len()];
+            shade.colors(x, y, colors);
+            image_row(part, colors, texel);
+        }
+    }
+}
+
+/// Draws rows of pixels from the places `[u, v]` of a texture, each multiplied
+/// by the colour of `shade`.
+fn draw_image(
+    rows: impl Iterator<Item = (i64, Range<i64>)>,
+    texture: &Texture,
+    [u, v]: [Slope; 2],
+    shade: &Shade,
+    target: &mut Target<'_>,
+) {
+    // Most images are drawn at their own size.
+    let straight = u.along_x == 1 << SHARE && v.along_x == 0;
+    let mut colors = [0; AT_ONCE];
+    for (y, row) in rows {
+        let pixels = target.row(y, &row);
+        let texels = straight
+            .then(|| texture.row(u.at(row.start, y), v.at(row.start, y), pixels.len()))
+            .flatten();
+        match (texels, shade) {
+            (Some(texels), Shade::One(u32::MAX)) if texture.opaque => {
+                for (under, texel) in pixels.iter_mut().zip(texels) {
+                    *under = texel & RGB;
                 }
-                if let Shade::One(color) = shade {
-                    image_row(pixels, texels, color);
-                    continue;
-                }
+            }
+            (Some(texels), Shade::One(color)) => image_row(pixels, texels, *color),
+            (Some(texels), _) => {
                 for ((under, &texel), x) in pixels.iter_mut().zip(texels).zip(row) {
                     if texel != 0 {
                         *under = over(*under, multiply(shade.at(x, y), texel));
                     }
                 }
-                continue;
             }
             // One on its way somewhere is between two pixels.
-            if straight && let Shade::One(color) = shade {
-                let parts = pixels.chunks_mut(colors.len());
-                for (part, x) in parts.zip(row.step_by(colors.len())) {
+            (None, Shade::One(color)) if straight => {
+                for (part, x) in pixels.chunks_mut(AT_ONCE).zip(row.step_by(AT_ONCE)) {
                     let colors = &mut colors[..part.len()];
                     texture.sample_row(u.at(x, y), v.at(x, y), colors);
-                    image_row(part, colors, color);
+                    image_row(part, colors, *color);
                 }
-                continue;
             }
-            for (under, x) in pixels.iter_mut().zip(row) {
-                let texel = texture.sample(u.at(x, y), v.at(x, y));
-                *under = over(*under, multiply(shade.at(x, y), texel));
+            (None, _) => {
+                for (under, x) in pixels.iter_mut().zip(row) {
+                    let texel = texture.sample(u.at(x, y), v.at(x, y));
+                    *under = over(*under, multiply(shade.at(x, y), texel));
+                }
             }
         }
     }

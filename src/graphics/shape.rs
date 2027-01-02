@@ -159,13 +159,7 @@ pub fn add_masked_box(
             });
         }
     }
-    for row in 0..3 {
-        for column in 0..3 {
-            let a = first + row * 4 + column;
-            mesh.triangle([a, a + 1, a + 5]);
-            mesh.triangle([a, a + 5, a + 4]);
-        }
-    }
+    mesh.fill_rows(first);
 }
 
 /// Straight parts that a quarter of a circle is made of.
@@ -219,14 +213,7 @@ pub fn add_line(mesh: &mut Mesh, points: &[Point], width: f32, feather: f32, fil
     }
     row(last_point - end * soft, end.turned(), opacity);
     row(last_point + end * soft, end.turned(), 0.0);
-    let rows = (mesh.vertices.len() as u32 - first) / 4;
-    for row in 0..rows - 1 {
-        for column in 0..3 {
-            let a = first + row * 4 + column;
-            mesh.triangle([a, a + 1, a + 5]);
-            mesh.triangle([a, a + 5, a + 4]);
-        }
-    }
+    mesh.fill_rows(first);
 }
 
 /// Adds a convex polygon.
