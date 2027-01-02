@@ -31,12 +31,17 @@ Corner place(float2 position : POSITION, int2 uv : TEXCOORD, float4 color : COLO
 }
 
 // Colours are blended as sRGB values, which is what text is drawn for. A little
-// noise, less than one step of 8-bit colour, hides bands in gradients.
+// noise, less than one step of 8-bit colour, hides bands in gradients, which are
+// left of their texture.
 float4 fill(Corner corner) : SV_Target
 {
     float4 texel = source.Sample(stretched, corner.uv);
     float4 color = corner.color * (is_mask ? texel.rrrr : texel);
-    float noise = frac(dot(corner.position.xy, float2(0.06711056, 0.00583715)));
-    noise = (frac(52.9829189 * noise) - 0.5) * 0.95;
-    return float4(color.rgb + noise / 255.0, color.a);
+    if (corner.uv.x < 0.0)
+    {
+        float noise = frac(dot(corner.position.xy, float2(0.06711056, 0.00583715)));
+        noise = (frac(52.9829189 * noise) - 0.5) * 0.95;
+        color.rgb += noise / 255.0;
+    }
+    return color;
 }

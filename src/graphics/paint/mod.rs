@@ -4,7 +4,7 @@ mod recorder;
 
 pub(crate) use self::recorder::Recorder;
 use super::image::{ImageSource, Images};
-use super::mesh::{ATLAS, Fill, Mesh, Vertex, atlas_uv, image_uv};
+use super::mesh::{ATLAS, Fill, GRADIENT, Mesh, Vertex, WHITE, atlas_uv, image_uv};
 use super::shape::{Ring, add_box, add_line, add_polygon, filled, outlined};
 use crate::color::Color;
 use crate::geometry::{Corners, Point, Rect, Size};
@@ -120,7 +120,8 @@ impl PaintContext<'_> {
         let rect = self.whole_pixels(rect);
         if !rect.is_empty() && width > 0.0 && !color.is_transparent() {
             let rings = outlined(width, 1.0 / self.scale);
-            self.recorder.box_mesh(rect, corners.into(), &rings, color);
+            let fill = Fill::solid(color);
+            self.recorder.box_mesh(rect, corners.into(), &rings, fill);
         }
     }
 
@@ -152,10 +153,11 @@ impl PaintContext<'_> {
         self.recorder.mesh(ATLAS, |mesh| {
             for polygon in polygons {
                 let corners = polygon.as_ref();
+                let is_flat = corners.windows(2).all(|pair| pair[0].1 == pair[1].1);
+                let uv = if is_flat { WHITE } else { GRADIENT };
                 let corner = |i: usize| {
                     let (pos, color) = corners[i];
-                    let fill = Fill::solid(color);
-                    let (uv, color) = (fill.uv(pos), fill.color);
+                    let color = color.into();
                     Vertex { pos, uv, color }
                 };
                 add_polygon(mesh, corners.len(), corner, feather);
@@ -308,8 +310,8 @@ impl PaintContext<'_> {
             let shape = rect.outset(spread).translate(Point::new(0.0, dy));
             let radius = (corners.top_start + spread).max(blur);
             let rings = filled(blur * 2.0);
-            let color = color.with_opacity(alpha);
-            self.recorder.box_mesh(shape, radius.into(), &rings, color);
+            let fill = Fill::gradient(color.with_opacity(alpha));
+            self.recorder.box_mesh(shape, radius.into(), &rings, fill);
         }
     }
 }

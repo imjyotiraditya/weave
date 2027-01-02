@@ -27,26 +27,35 @@ void main() {
 }";
 
 // Colours are blended as sRGB values, which is what text is drawn for. A little
-// noise, less than one step of 8-bit colour, hides bands in gradients.
+// noise, less than one step of 8-bit colour, hides bands in gradients, which are
+// left of their texture. It is most of the work for a small GPU, and so is high
+// precision, so only what needs them has them.
 const FRAGMENT_SHADER: &str = "
 uniform sampler2D u_texture;
-IN vec2 v_uv;
+IN HIGH vec2 v_uv;
 IN vec4 v_color;
 void main() {
     vec4 color = v_color * TEXTURE(u_texture, v_uv);
-    float noise = fract(0.06711056 * gl_FragCoord.x + 0.00583715 * gl_FragCoord.y);
-    noise = (fract(52.9829189 * noise) - 0.5) * 0.95;
-    FRAGMENT = vec4(color.rgb + noise / 255.0, color.a);
+    if (v_uv.x < 0.0) {
+        HIGH float noise = fract(0.06711056 * gl_FragCoord.x + 0.00583715 * gl_FragCoord.y);
+        noise = (fract(52.9829189 * noise) - 0.5) * 0.95;
+        color.rgb += noise / 255.0;
+    }
+    FRAGMENT = color;
 }";
 
-/// OpenGL ES 2 leaves it to the GPU whether fragments can have high precision.
+/// Only OpenGL ES tells precisions apart, and version 2 leaves it to the GPU
+/// whether fragments can have a high one.
 const PRECISION: &str = "
 #ifdef GL_ES
-#if __VERSION__ >= 300 || defined(GL_FRAGMENT_PRECISION_HIGH)
-precision highp float;
-#else
 precision mediump float;
+#if __VERSION__ >= 300 || defined(GL_FRAGMENT_PRECISION_HIGH)
+#define HIGH highp
+#else
+#define HIGH mediump
 #endif
+#else
+#define HIGH
 #endif
 ";
 

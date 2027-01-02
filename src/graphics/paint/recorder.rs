@@ -88,7 +88,10 @@ impl Recorder {
             Some(corner) => self.mesh(ATLAS, |mesh| {
                 add_masked_box(mesh, rect, corner, scale, color.into());
             }),
-            None => self.box_mesh(rect, corners, &filled(1.0 / scale), color),
+            None => {
+                let rings = filled(1.0 / scale);
+                self.box_mesh(rect, corners, &rings, Fill::solid(color));
+            }
         }
         if corners.is_zero()
             && let Some(part) = self.parts.last_mut()
@@ -112,10 +115,10 @@ impl Recorder {
         }
     }
 
-    pub fn box_mesh(&mut self, rect: Rect, corners: Corners, rings: &[Ring], color: Color) {
+    pub fn box_mesh(&mut self, rect: Rect, corners: Corners, rings: &[Ring], fill: Fill) {
         let scale = self.scale;
         self.mesh(ATLAS, |mesh| {
-            add_box(mesh, rect, corners, rings, scale, Fill::solid(color));
+            add_box(mesh, rect, corners, rings, scale, fill);
         });
     }
 

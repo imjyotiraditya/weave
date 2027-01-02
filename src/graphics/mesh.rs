@@ -16,6 +16,10 @@ pub(crate) const ATLAS_STEPS: i16 = 8;
 /// The middle of the white corner.
 pub(crate) const WHITE: [i16; 2] = [ATLAS_STEPS; 2];
 
+/// Left of the white corner, which goes on there. Shaders add noise to what is
+/// left of its texture, as only gradients need it.
+pub(crate) const GRADIENT: [i16; 2] = [-ATLAS_STEPS, ATLAS_STEPS];
+
 /// The far side of an image. Positions beyond it show the pixels at the edge.
 pub(crate) const FAR_SIDE: i16 = 1 << 14;
 
@@ -79,7 +83,7 @@ impl Mesh {
     pub fn vertex(&mut self, at: Point, color: Color) -> u32 {
         self.push(Vertex {
             pos: at,
-            uv: WHITE,
+            uv: GRADIENT,
             color: color.into(),
         })
     }
@@ -151,15 +155,30 @@ impl Mesh {
 #[derive(Clone, Copy)]
 pub(crate) struct Fill {
     pub color: Premultiplied,
-    /// Where the texture is stretched over; the white of the atlas if not set.
-    image: Option<Rect>,
+    source: Source,
+}
+
+#[derive(Clone, Copy)]
+enum Source {
+    /// The same place for every corner, with no image.
+    One([i16; 2]),
+    /// An image stretched over a rectangle.
+    Image(Rect),
 }
 
 impl Fill {
     pub fn solid(color: Color) -> Self {
         Self {
             color: color.into(),
-            image: None,
+            source: Source::One(WHITE),
+        }
+    }
+
+    /// A colour that fades slowly enough to show bands.
+    pub fn gradient(color: Color) -> Self {
+        Self {
+            color: color.into(),
+            source: Source::One(GRADIENT),
         }
     }
 
@@ -167,15 +186,18 @@ impl Fill {
     pub fn stretched(rect: Rect, tint: Color) -> Self {
         Self {
             color: tint.into(),
-            image: Some(rect),
+            source: Source::Image(rect),
         }
     }
 
     pub fn uv(&self, at: Point) -> [i16; 2] {
-        self.image.map_or(WHITE, |rect| {
-            let at = at - rect.origin;
-            image_uv(at.x / rect.width(), at.y / rect.height())
-        })
+        match self.source {
+            Source::One(uv) => uv,
+            Source::Image(rect) => {
+                let at = at - rect.origin;
+                image_uv(at.x / rect.width(), at.y / rect.height())
+            }
+        }
     }
 }
 
