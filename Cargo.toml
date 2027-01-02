@@ -12,7 +12,7 @@ repository = "https://github.com/imjyotiraditya/ruthless"
 readme = "README.md"
 keywords = ["gui", "ui", "reactive", "declarative", "widgets"]
 categories = ["gui", "embedded"]
-exclude = [".github"]
+exclude = [".github", "assets"]
 
 [package.metadata.docs.rs]
 all-features = true

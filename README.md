@@ -1,37 +1,54 @@
-# Ruthless
-
-[![CI](https://github.com/imjyotiraditya/ruthless/actions/workflows/ci.yml/badge.svg)](https://github.com/imjyotiraditya/ruthless/actions/workflows/ci.yml)
-
-A small declarative GUI toolkit for Rust, for desktops and embedded Linux.
-
-The interface is built once, as a tree of views. When a value changes, only the
-properties that read it are updated, and only the pixels that differ are drawn
-again. While nothing changes, nothing runs.
-
-<p>
-  <img src="tests/pictures/light.png" width="320" alt="Buttons, switches, a slider and a card in the light theme">
-  <img src="tests/pictures/dark.png" width="320" alt="The same widgets in the dark theme">
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" width="420" alt="Ruthless">
+  </picture>
 </p>
 
-- Views are written in Rust with `view!`, and checked by the compiler.
-- Draws with Direct3D 11 on Windows, WebGL 2 in the browser and OpenGL on Linux,
-  or with the processor alone on a device without a GPU.
-- Runs on Windows, on Linux with Wayland or X11, and in the browser.
-- Widgets for forms, menus, dialogs and long lists, in a light and a dark theme.
-- Keyboard, touch, input methods, screen readers and right-to-left languages.
-- Views can be tested without a window.
+<p align="center">
+  A small declarative GUI toolkit for Rust, for desktops and embedded Linux.
+</p>
 
-Ruthless is young. The interface of the crate may still change between versions, and
-the [known limits](#known-limits) say what is missing.
+<p align="center">
+  <a href="https://github.com/imjyotiraditya/ruthless/actions/workflows/ci.yml"><img src="https://github.com/imjyotiraditya/ruthless/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+</p>
+
+<p align="center">
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#writing-views">Writing views</a> ·
+  <a href="#embedded-linux">Embedded Linux</a> ·
+  <a href="#benchmarks">Benchmarks</a> ·
+  <a href="#known-limits">Known limits</a>
+</p>
+
+Ruthless builds an interface once, as a tree of views. When a value changes, it
+updates only the properties that read that value and draws only the part of the
+window that differs. While nothing changes, nothing runs.
+
+- **Checked by the compiler.** Views are written in Rust, with the `view!` macro.
+- **Cross-platform.** Windows, Linux with Wayland or X11, and the browser.
+- **Works without a GPU.** A device can draw with its processor alone.
+- **Ready-made widgets.** Forms, menus, dialogs and long lists, in a light and a
+  dark theme.
+- **Accessible and international.** Keyboard, touch, input methods, screen
+  readers and languages written from right to left.
+- **Testable.** A view can be tested without a window.
+
+Ruthless is young. Its interface may still change between versions, and the
+[known limits](#known-limits) say what is missing.
 
 ## Getting started
 
+Ruthless needs Rust 1.95 or later. It is not on crates.io yet, so add it from this
+repository:
+
 ```toml
 [dependencies]
-ruthless = "0.1"
+ruthless = { git = "https://github.com/imjyotiraditya/ruthless" }
 ```
 
-It needs Rust 1.95 or later. A window with a counter:
+A window with a counter:
 
 ```rust
 use ruthless::prelude::*;
@@ -59,18 +76,46 @@ Ruthless bundles no fonts, so register the ones your theme uses.
 
 The examples show more:
 
-```sh
-cargo run --release --example gallery     # the widgets
-cargo run --release --example languages   # changes its language while it runs
-cargo run --release --example remote      # values from another thread
-```
+| Command | Shows |
+|---|---|
+| `cargo run --release --example gallery` | The widgets |
+| `cargo run --release --example languages` | Changing the language while it runs |
+| `cargo run --release --example remote` | Values from another thread |
 
 They load Noto Sans from `/usr/share/fonts/truetype/noto`. Elsewhere, set
 `RUTHLESS_FONT_DIR` to a directory with `NotoSans-Regular.ttf` and
 `NotoSans-Bold.ttf`.
 
-The [documentation](https://docs.rs/ruthless) describes every public item and the
-whole syntax of `view!`.
+`cargo doc --open -p ruthless` builds the documentation, which describes every
+public item and the whole syntax of `view!`.
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/how-dark.svg">
+  <img src="assets/how-light.svg" alt="A signal changes, only the views that read it update, and only the area they changed is drawn again">
+</picture>
+
+This is the component from the [next section](#writing-views), after the
+temperature went from 21.4 to 21.5 degrees. Ruthless can outline what each frame
+draws again, and did so here. The rest of the window was not touched:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/redraw-dark.png">
+    <img src="assets/redraw-light.png" width="400" alt="A heating control with a red outline around the last digit, the unit and the slider's handle">
+  </picture>
+</p>
+
+Call `outline_redraws` to see the same in your own program. It finds views that
+are drawn more often than they need to be.
+
+A frame passes through four layers:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/arch-dark.svg">
+  <img src="assets/arch-light.svg" alt="Your program feeds the tree, the tree is recorded as a scene, and a renderer draws it with Direct3D 11, OpenGL, WebGL 2 or the processor">
+</picture>
 
 ## Writing views
 
@@ -79,16 +124,16 @@ A view has its properties in parentheses, by name, and its children in braces.
 
 ```rust
 #[component]
-fn Heating(on: Signal<bool>, target: Signal<f32>, #[default(12)] spacing: f32) -> impl View {
+fn Heating(on: Signal<bool>, target: Signal<f32>) -> impl View {
     view! {
-        Column(gap: spacing) {
-            Row(gap: spacing, align: Align::Center) {
-                Text("Heating", weight: 1)
-                Switch(on)
+        Card(gap: 16, padding: 24) {
+            Row(align: Align::Center) {
+                Text("Heating", style: TextRole::Title, weight: 1)
+                Switch(on, description: "Heating")
             }
             if on.get() {
-                Text("{16.0 + target.get() * 12.0:.0} °C", style: TextRole::Title)
-                Slider(target)
+                Text("{16.0 + target.get() * 12.0:.1} °C", style: TextRole::Display)
+                Slider(target, description: "Target")
             } else {
                 Text("Off")
             }
@@ -97,13 +142,20 @@ fn Heating(on: Signal<bool>, target: Signal<f32>, #[default(12)] spacing: f32) -
 }
 ```
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/heating-dark.png">
+    <img src="assets/heating-light.png" width="400" alt="The component: a card with a title, a switch, a temperature and a slider">
+  </picture>
+</p>
+
 A component is used like any other view, as `Heating(on: on, target: level)`, and
 also takes the properties that all views share, such as `padding`.
 
 A property takes a value, a `Signal` or a closure, and the last two keep it up
 to date. Other threads write to a signal through its `sender()`.
 
-| | |
+| Kind | Names |
 |---|---|
 | Layout | `Row`, `Column`, `Stack`, `Scroll`, `List`, `Spacer` |
 | Content | `Text`, `Image`, `Icon`, `Canvas` |
@@ -115,7 +167,7 @@ All widgets work with the keyboard: Tab moves the focus. `enabled`, `focus`,
 `on_key` and `tooltip` are properties of every view. `Theme::right_to_left`
 mirrors the interface for languages written that way.
 
-With the feature `accessibility` screen readers can read and use the interface;
+With the feature `accessibility`, screen readers can read and use the interface;
 `description` names what has no text, such as an icon.
 
 ## Testing
@@ -143,17 +195,22 @@ fn a_press_counts() {
 A device usually needs one renderer and one window system:
 
 ```toml
-ruthless = { version = "0.1", default-features = false, features = ["software", "wayland"] }
+[dependencies.ruthless]
+git = "https://github.com/imjyotiraditya/ruthless"
+default-features = false
+features = ["software", "wayland"]
 ```
 
-- **`gpu`** needs OpenGL 2.1, OpenGL ES 2.0, or later. It suits screens where
-  large areas move.
-- **`software`** loads no graphics driver, which saves most of the memory a window
-  takes. It suits small screens and screens that change in few places.
+| Renderer | Needs | Suits |
+|---|---|---|
+| `gpu` | OpenGL 2.1, OpenGL ES 2.0, or later | Screens where large areas move |
+| `software` | No graphics driver, which saves most of the memory a window takes | Small screens, and screens that change in few places |
 
 If both are built in, choose with `App::renderer(Renderer::Software)`. On Wayland
 a keyboard on the screen can type, through version 1 or 3 of the text input
 protocol.
+
+### Features
 
 | Feature | Adds |
 |---|---|
@@ -167,23 +224,32 @@ protocol.
 
 ## Benchmarks
 
-Lower is better in every row. The best number is bold, and the last column says
-who is better and by how much, against the closest of the others. "Even" means
-that the difference is too small to count.
+The same screens in Ruthless and in Slint 1.19.1, each redrawn 60 times a second.
+Of the 29 measurements Ruthless is better in 27. The scrolling list on the GPU is
+even, and Skia is better at drawing the whole screen on the GPU.
 
-Of the 29 rows Ruthless is better in 27. The list on the GPU is even, and Skia is
-better at drawing the whole screen on the GPU.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/cpu-dark.svg">
+  <img src="assets/cpu-light.svg" alt="CPU time per update on Linux, drawn by the processor. Ruthless and Slint: a changing number 92 and 162 microseconds, a moving gauge 255 and 1173, a scrolling list 215 and 452, the whole screen 462 and 646">
+</picture>
 
-The same screens in Ruthless and in Slint 1.19.1, each redrawn 60 times a second,
-measured in December 2026. CPU per update is all CPU time of the program divided
-by the number of updates. Medians of 10 runs.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/gpu-dark.svg">
+  <img src="assets/gpu-light.svg" alt="GPU time per update on a Windows laptop. Ruthless, Slint with FemtoVG and Slint with Skia: a changing number 234, 451 and 411 microseconds, a moving gauge 275, 355 and 384, a scrolling list 340, 388 and 348, the whole screen 452, 462 and 422">
+</picture>
 
 No board has been measured yet, and one will give other numbers. The programs
 are not part of this repository, so take the numbers as a report, not as
 something you can repeat from here.
 
-Linux on Wayland (Weston without a display), drawn by the processor, on a virtual
-machine with two cores of an EPYC 7763:
+In the tables the best number is bold. The last column compares Ruthless with the
+closest of the others, and "Even" means that the difference is too small to count.
+
+<details>
+<summary><b>Linux, drawn by the processor</b></summary>
+
+Wayland (Weston without a display), on a virtual machine with two cores of an
+EPYC 7763, in December 2026.
 
 | | Ruthless | Slint | Better |
 |---|---:|---:|---|
@@ -196,8 +262,13 @@ machine with two cores of an EPYC 7763:
 | Crates | **89** | 315 | Ruthless, 3.5x |
 | Clean build | **128 s** | 391 s | Ruthless, 3.1x |
 
-Windows 11 on a laptop with a Ryzen 9 8945HS and its Radeon 780M, drawn by the
-processor:
+</details>
+
+<details>
+<summary><b>Windows, drawn by the processor</b></summary>
+
+Windows 11 on a laptop with a Ryzen 9 8945HS and its Radeon 780M, in December
+2026.
 
 | | Ruthless | Slint | Better |
 |---|---:|---:|---|
@@ -210,8 +281,13 @@ processor:
 | Crates | **57** | 238 | Ruthless, 4.2x |
 | Clean build | **43 s** | 97 s | Ruthless, 2.3x |
 
-The same laptop, drawn by the GPU, in January 2027. Ruthless uses Direct3D 11
-there, and Slint was built with its OpenGL renderers:
+</details>
+
+<details>
+<summary><b>Windows, drawn by the GPU</b></summary>
+
+The same laptop, in January 2027. Ruthless uses Direct3D 11 there, and Slint was
+built with its OpenGL renderers.
 
 | | Ruthless | Slint, FemtoVG | Slint, Skia | Better |
 |---|---:|---:|---:|---|
@@ -229,16 +305,24 @@ there, and Slint was built with its OpenGL renderers:
 | Crates | **69** | 245 | 270 | Ruthless, 3.6x |
 | Clean build | **59 s** | 105 s | 118 s | Ruthless, 1.8x |
 
-While nothing changes, all of them use 0.4 to 0.5 % of one core on Windows and
-0.2 % on Linux, measuring included. Most runs are within 10 to 50 % of each other
-and a few are further off, so small differences mean little. Skia with partial
-rendering measured much the same as without it.
-
 Nearly all of the GPU time of a small change is what showing any frame takes, even
-an empty one. Where most of the window changes, the time goes into filling pixels:
-Ruthless and Skia are even for the list, and Skia is ahead for the whole screen.
-OpenGL, which Ruthless uses on Linux, has not been measured
-on a GPU there.
+an empty one. Where most of the window changes, the time goes into filling pixels.
+
+</details>
+
+<details>
+<summary><b>How it was measured</b></summary>
+
+CPU per update is all CPU time of the program divided by the number of updates.
+The numbers are medians of 10 runs. Most runs are within 10 to 50 % of each other
+and a few are further off, so small differences mean little.
+
+While nothing changes, all of the programs use 0.4 to 0.5 % of one core on Windows
+and 0.2 % on Linux, measuring included. Skia with partial rendering measured much
+the same as without it. OpenGL, which Ruthless uses on Linux, has not been
+measured on a GPU there.
+
+</details>
 
 ## Known limits
 
@@ -258,8 +342,7 @@ cargo clippy --workspace --all-targets --all-features
 cargo test --workspace --all-features
 ```
 
-`outline_redraws` outlines what every frame draws again, which shows a view that
-is drawn too often. A change to how something is drawn comes with a test that fails without it.
+A change to how something is drawn comes with a test that fails without it.
 
 ## Licence
 
