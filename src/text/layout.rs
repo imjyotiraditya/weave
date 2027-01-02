@@ -99,7 +99,7 @@ pub fn layout_editable(
     (layout, stops)
 }
 
-/// A line that was just laid out.
+/// Some glyphs of a paragraph that are in one line.
 struct Line<'a> {
     paragraph: &'a str,
     /// Where the paragraph starts in the text.
@@ -107,11 +107,8 @@ struct Line<'a> {
     right_to_left: bool,
     /// From left to right.
     glyphs: &'a [Shaped],
-    /// The left side of the line, where the glyphs count from.
-    left: f32,
     /// Where the line starts and ends in the paragraph.
     range: Range<usize>,
-    index: usize,
 }
 
 /// The bytes that one or more glyphs stand for, and where they are.
@@ -123,11 +120,27 @@ struct Cluster {
 }
 
 impl Line<'_> {
-    /// The clusters in the order of the text, each up to the next one.
-    fn clusters(&self) -> Vec<Cluster> {
+    /// Its left side, from where its glyphs are counted, and its width. Spaces at
+    /// the end of a wrapped line hang over.
+    fn extent(&self) -> (f32, f32) {
+        let wrapped = self.range.end < self.paragraph.len();
+        let counts = |s: &&Shaped| !wrapped || !starts_with_space(&self.paragraph[s.start..]);
+        let mut glyphs = self.glyphs.iter();
+        let (first, last) = if self.right_to_left {
+            (glyphs.find(counts), self.glyphs.last())
+        } else {
+            (self.glyphs.first(), glyphs.rfind(counts))
+        };
+        let left = first.or(self.glyphs.last()).map_or(0.0, |s| s.left);
+        (left, last.map_or(0.0, |s| s.right - left).max(0.0))
+    }
+
+    /// The clusters in the order of the text, each up to the next one. They are
+    /// counted from `left`.
+    fn clusters(&self, left: f32) -> Vec<Cluster> {
         let mut clusters: Vec<Cluster> = Vec::new();
         for glyph in self.glyphs {
-            let (left, right) = (glyph.left - self.left, glyph.right - self.left);
+            let (left, right) = (glyph.left - left, glyph.right - left);
             match clusters.last_mut() {
                 Some(last) if last.start == glyph.start => last.right = right,
                 last => {
@@ -147,8 +160,8 @@ impl Line<'_> {
         clusters
     }
 
-    fn add_stops(&self, stops: &mut Vec<Stop>) {
-        let mut clusters = self.clusters();
+    fn add_stops(&self, index: usize, left: f32, stops: &mut Vec<Stop>) {
+        let mut clusters = self.clusters(left);
         let end = if self.right_to_left {
             clusters.first().map_or(0.0, |c| c.left)
         } else {
@@ -160,7 +173,7 @@ impl Line<'_> {
                 at: self.start + at,
                 x,
                 end,
-                line: self.index,
+                line: index,
                 right_to_left: self.right_to_left,
             });
         };
@@ -216,23 +229,65 @@ fn reorder(line: &[Shaped], order: &[usize], tracking: f32) -> Vec<Shaped> {
     order.iter().map(place).collect()
 }
 
-/// A line that starts on the right, to be moved there.
+/// The lines laid out so far.
+struct Lines<'a> {
+    layout: TextLayout,
+    stops: Option<&'a mut Vec<Stop>>,
+    /// Those that start on the right, to be moved there.
+    indented: Vec<Indented>,
+    count: usize,
+    height: f32,
+    /// The distance from the top of a line.
+    baseline: f32,
+}
+
 struct Indented {
     index: usize,
     glyphs: Range<usize>,
     width: f32,
 }
 
-impl Indented {
-    fn move_to_the_right(self, layout: &mut TextLayout, stops: &mut [Stop]) {
-        let indent = layout.size.width - self.width;
-        for glyph in &mut layout.glyphs[self.glyphs] {
-            glyph.at.x += indent;
+impl Lines<'_> {
+    fn add(&mut self, line: &Line<'_>) {
+        let (left, width) = line.extent();
+        let layout = &mut self.layout;
+        layout.size.width = layout.size.width.max(width);
+        let first = layout.glyphs.len();
+        let y = self.baseline + self.count as f32 * self.height;
+        layout.glyphs.extend(line.glyphs.iter().map(|s| Glyph {
+            face: s.face,
+            id: s.id,
+            at: s.offset + Point::new(s.left - left, y),
+        }));
+        if line.right_to_left {
+            self.indented.push(Indented {
+                index: self.count,
+                glyphs: first..layout.glyphs.len(),
+                width,
+            });
         }
-        for stop in stops.iter_mut().filter(|stop| stop.line == self.index) {
-            stop.x += indent;
-            stop.end += indent;
+        if let Some(stops) = &mut self.stops {
+            line.add_stops(self.count, left, stops);
         }
+        self.count += 1;
+    }
+
+    fn finish(self) -> TextLayout {
+        let mut layout = self.layout;
+        layout.size.width = layout.size.width.ceil();
+        layout.size.height = self.count as f32 * self.height;
+        let stops = self.stops.map(Vec::as_mut_slice).unwrap_or_default();
+        for line in self.indented {
+            let indent = layout.size.width - line.width;
+            for glyph in &mut layout.glyphs[line.glyphs] {
+                glyph.at.x += indent;
+            }
+            for stop in stops.iter_mut().filter(|stop| stop.line == line.index) {
+                stop.x += indent;
+                stop.end += indent;
+            }
+        }
+        layout
     }
 }
 
@@ -243,7 +298,7 @@ impl Fonts {
         font: &Font,
         max_width: f32,
         max_lines: Option<usize>,
-        mut stops: Option<&mut Vec<Stop>>,
+        stops: Option<&mut Vec<Stop>>,
     ) -> TextLayout {
         let Some(face) = font.face else {
             if !std::mem::replace(&mut self.missing, true) {
@@ -257,25 +312,29 @@ impl Fonts {
         let height = to_pixel(font.line_height.unwrap_or(own_height));
         // Text is in the middle of a line that is higher than the font.
         let baseline = to_pixel(metrics.ascent * font.size + (height - own_height) / 2.0);
-        let max_width = if max_lines == Some(1) {
-            f32::INFINITY
-        } else {
-            max_width.max(1.0)
+        let max_width = match max_lines {
+            Some(1) => f32::INFINITY,
+            _ => max_width.max(1.0),
         };
         let max_lines = max_lines.map_or(usize::MAX, |n| n.max(1));
 
-        let mut layout = TextLayout {
-            font_size: font.size,
-            capitals: baseline - to_pixel(metrics.capital * font.size)..baseline,
-            ..TextLayout::default()
+        let mut lines = Lines {
+            layout: TextLayout {
+                font_size: font.size,
+                capitals: baseline - to_pixel(metrics.capital * font.size)..baseline,
+                ..TextLayout::default()
+            },
+            stops,
+            indented: Vec::new(),
+            count: 0,
+            height,
+            baseline,
         };
-        let mut indented = Vec::new();
-        let mut lines = 0;
         let mut start = 0;
         for paragraph in text.split('\n') {
             let directions = Directions::of(paragraph);
             let right_to_left = directions.is_right_to_left();
-            layout.right_to_left |= start == 0 && right_to_left;
+            lines.layout.right_to_left |= start == 0 && right_to_left;
             let shaped = self.shape(paragraph, &directions, font, face);
             // Most texts fit into one line and never ask for these.
             let places = OnceCell::new();
@@ -284,57 +343,20 @@ impl Fonts {
                 places.get_or_init(all).binary_search(&at).is_ok()
             };
             let mut rest = &shaped[..];
-            loop {
-                if lines == max_lines {
-                    break;
-                }
+            while lines.count < max_lines {
                 let count = fitting(paragraph, rest, max_width, may_break);
                 let (line, after) = rest.split_at(count);
                 let byte = |glyphs: &[Shaped], other| glyphs.first().map_or(other, |s| s.start);
                 let range = byte(line, 0)..byte(after, paragraph.len());
                 let order = directions.order(range.clone(), line.iter().map(|s| s.start));
                 let reordered = order.map(|order| reorder(line, &order, font.tracking));
-                let line = reordered.as_deref().unwrap_or(line);
-
-                // Spaces at the end of a wrapped line hang over.
-                let wrapped = !after.is_empty();
-                let counts = |s: &&Shaped| !wrapped || !starts_with_space(&paragraph[s.start..]);
-                let (first, last) = if right_to_left {
-                    (line.iter().find(counts), line.last())
-                } else {
-                    (line.first(), line.iter().rev().find(counts))
-                };
-                let left = first.or(line.last()).map_or(0.0, |s| s.left);
-                let width = last.map_or(0.0, |s| s.right - left).max(0.0);
-                layout.size.width = layout.size.width.max(width);
-
-                let first_glyph = layout.glyphs.len();
-                let y = baseline + lines as f32 * height;
-                layout.glyphs.extend(line.iter().map(|s| Glyph {
-                    face: s.face,
-                    id: s.id,
-                    at: s.offset + Point::new(s.left - left, y),
-                }));
-                if right_to_left {
-                    indented.push(Indented {
-                        index: lines,
-                        glyphs: first_glyph..layout.glyphs.len(),
-                        width,
-                    });
-                }
-                if let Some(stops) = &mut stops {
-                    let line = Line {
-                        paragraph,
-                        start,
-                        right_to_left,
-                        glyphs: line,
-                        left,
-                        range,
-                        index: lines,
-                    };
-                    line.add_stops(stops);
-                }
-                lines += 1;
+                lines.add(&Line {
+                    paragraph,
+                    start,
+                    right_to_left,
+                    glyphs: reordered.as_deref().unwrap_or(line),
+                    range,
+                });
                 rest = after;
                 if rest.is_empty() {
                     break;
@@ -342,12 +364,7 @@ impl Fonts {
             }
             start += paragraph.len() + 1;
         }
-        layout.size = Size::new(layout.size.width.ceil(), lines as f32 * height);
-        let stops = stops.map(Vec::as_mut_slice).unwrap_or_default();
-        for line in indented {
-            line.move_to_the_right(&mut layout, stops);
-        }
-        layout
+        lines.finish()
     }
 
     /// The glyphs of a paragraph in one line, in the order of the text.
